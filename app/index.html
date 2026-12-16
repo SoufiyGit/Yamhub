@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yamhub</title>
+<meta name="claude:search" content="A personal command centre for running two small businesses. A today view with a morning brief, things that need attention and reminders; a day calendar laid out in side-by-side columns like a court booking grid; and a searchable notes list. Type or speak a note and it is filed as a reminder or a calendar event. Plain black and white with a mint accent.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0f0f);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#5b625f,#a6ada9);--line:light-dark(#e3e6e4,#2a2d2c);--card:light-dark(#f5f6f5,#171918);--mint:light-dark(#b8f5d0,#173f2c);--mintink:light-dark(#0b3d24,#c9f9dc);--padel:light-dark(#b8f5d0,#1d5a3d);--cfc:light-dark(#ffd8a8,#6a4518);--personal:light-dark(#dcdcff,#36367a);--red:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:500}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.link{border:0;background:none;padding:0 8px;color:var(--mute);min-height:36px}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #2f9e66;outline-offset:2px}
+input,select,textarea{font-size:16px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:10px 12px;min-height:44px}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:8px max(16px,4vw);display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap}
+h1{font:700 22px/1 'Space Grotesk',sans-serif;margin:0}
+nav{display:flex;gap:2px}
+nav a{padding:0 14px;border-radius:10px;color:var(--ink);text-decoration:none;font-weight:500;min-height:44px;display:inline-flex;align-items:center}
+nav a[aria-current=page]{background:var(--ink);color:var(--bg)}
+claude-header{margin-left:auto}
+main{max-width:1240px;margin:0 auto;padding:0 max(16px,4vw) 72px}
+h2{font:700 20px/1.2 'Space Grotesk',sans-serif;margin:0 0 10px}
+h3{font:600 15px/1.3 Inter,sans-serif;margin:18px 0 6px;color:var(--mute)}
+.cap{background:var(--mint);color:var(--mintink);margin:0 calc(-1*max(16px,4vw));padding:22px max(16px,4vw)}
+.cap .big{font:700 clamp(30px,5vw,44px)/1.05 'Space Grotesk',sans-serif;margin:0 0 14px}
+.caprow{display:flex;gap:8px;align-items:stretch}
+.caprow textarea{flex:1;resize:vertical;min-height:52px;border-color:transparent;color:var(--ink)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:center}
+.chip{min-height:36px;padding:0 12px;border-radius:99px;border:1px solid currentColor;background:transparent;font-size:14px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.cap .chip{color:var(--mintink)}.cap .chip[aria-pressed=true]{background:var(--mintink);color:var(--mint)}
+#capmsg{font-size:14px;margin-left:4px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:28px;margin-top:26px}
+.panel{min-width:0}
+ul.list{list-style:none;margin:0;padding:0}
+ul.list li{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+ul.list li:last-child{border-bottom:0}
+.tag{font-size:13px;padding:2px 8px;border-radius:6px;white-space:nowrap;color:var(--ink)}
+.tag.padel{background:var(--padel)}.tag.cfc{background:var(--cfc)}.tag.personal{background:var(--personal)}
+.when{font-size:14px;color:var(--mute);white-space:nowrap}
+.when.late{color:var(--red);font-weight:600}
+.grow{flex:1}
+.sub{font-size:14px;color:var(--mute)}
+.empty{color:var(--mute);padding:10px 0}
+.focus{font:600 18px/1.35 Inter,sans-serif;margin:0 0 6px;padding-left:0;list-style:none;counter-reset:f}
+.focus li{padding:6px 0 6px 34px;position:relative;counter-increment:f}
+.focus li::before{content:counter(f);position:absolute;left:0;top:6px;width:24px;height:24px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:13px;display:grid;place-items:center}
+.brief p{margin:2px 0}
+input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:#2f9e66;flex:none}
+.calbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:16px 0 10px}
+.calbar .title{font:700 22px/1.1 "Space Grotesk",sans-serif;flex:1 1 100%}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:12px}
+.week button{padding:4px 0;display:flex;flex-direction:column;align-items:center;line-height:1.2;font-size:13px;min-height:52px}
+.week button b{font-size:17px}
+.week button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.week button.today b{text-decoration:underline;text-underline-offset:3px}
+.dot{font-size:11px;color:var(--mute)}.week button[aria-pressed=true] .dot{color:var(--bg)}
+.calbox{border:1px solid var(--line);border-radius:12px;max-height:max(360px,calc(100vh - 250px));overflow-y:auto;overscroll-behavior:contain}
+.cal{display:grid;grid-template-columns:44px repeat(3,minmax(0,1fr))}
+.cal .hd{position:sticky;top:0;z-index:2;background:var(--card);padding:8px;font-weight:600;font-size:14px;border-bottom:1px solid var(--line);border-left:1px solid var(--line);text-align:center}
+.cal .hd:first-child{border-left:0}
+.allday{grid-column:1/-1;display:grid;grid-template-columns:44px repeat(3,minmax(0,1fr));border-bottom:1px solid var(--line)}
+.allday>div{padding:4px;border-left:1px solid var(--line);display:flex;flex-direction:column;gap:3px}
+.allday>div:first-child{border-left:0;font-size:12px;color:var(--mute);padding-top:8px}
+.times,.lane{position:relative}
+.lane{border-left:1px solid var(--line);background:repeating-linear-gradient(to bottom,transparent 0,transparent calc(var(--h) - 1px),var(--line) calc(var(--h) - 1px),var(--line) var(--h))}
+.times span{position:absolute;right:6px;font-size:12px;color:var(--mute);transform:translateY(-50%)}
+.ev{position:absolute;border-radius:8px;padding:4px 6px;font-size:13px;line-height:1.25;overflow:hidden;border:1px solid var(--bg);text-align:left;min-height:0;font-weight:400;color:var(--ink);display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch}
+.ev b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ev.padel{background:var(--padel)}.ev.cfc{background:var(--cfc)}.ev.personal{background:var(--personal)}
+.ev.flat{position:static;width:100%}
+.now{position:absolute;left:0;right:0;height:2px;background:var(--red);z-index:1;pointer-events:none}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:16px 0 4px}
+.tools input[type=search]{flex:1 1 220px}
+.row .t{flex:1;border:0;background:none;padding:6px 4px;min-height:40px;border-radius:6px}
+.row .t:focus{background:var(--card)}
+.row.done .t{text-decoration:line-through;color:var(--mute)}
+.row input[type=date]{min-height:36px;padding:4px 6px;font-size:14px;width:9.2em;border-color:transparent;background:var(--card)}
+.row select{min-height:36px;padding:4px 6px;font-size:14px;border-color:transparent;background:var(--card)}
+.row .x{min-height:36px;padding:0 10px;border:0;background:none;color:var(--mute);font-size:20px;line-height:1}
+@media(max-width:600px){.row{flex-wrap:wrap}.row .t{flex-basis:calc(100% - 40px)}.row .meta{margin-left:32px}}
+.meta{display:flex;gap:6px;align-items:center}
+details summary{cursor:pointer;color:var(--mute);padding:10px 0;min-height:44px}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);width:min(520px,calc(100% - 32px));padding:20px}
+dialog::backdrop{background:rgb(0 0 0/.4)}
+dialog form{display:grid;gap:10px}
+dialog label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:6px}
+.acts .del{margin-right:auto;color:var(--red)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 8px 8px 16px;border-radius:12px;display:none;gap:10px;align-items:center;z-index:20;max-width:calc(100% - 32px)}
+#toast button{background:transparent;color:var(--bg);border-color:var(--bg);min-height:36px}
+#warn{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-top:14px;display:none}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:no-preference){button{transition:background .12s}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Yamhub</h1>
+  <nav>
+    <a href="#today" id="n-today">Today</a>
+    <a href="#calendar" id="n-calendar">Calendar</a>
+    <a href="#notes" id="n-notes">Notes</a>
+  </nav>
+  <claude-header></claude-header>
+</header>
+<main>
+  <div id="warn"></div>
+
+  <section id="v-today">
+    <div class="cap">
+      <p class="big" id="hello">Good morning</p>
+      <div class="caprow">
+        <textarea id="cap" rows="2" placeholder="Note this down… e.g. remind me Friday to text the Wednesday parents about the holiday break" aria-label="Note this down"></textarea>
+        <button id="mic" hidden aria-label="Speak a note">Mic</button>
+        <button id="capgo" class="pri">Save</button>
+      </div>
+      <div class="chips" id="capareas">
+        <button class="chip" data-a="auto" aria-pressed="true">Auto</button>
+        <button class="chip" data-a="padel" aria-pressed="false">PADEL FVR</button>
+        <button class="chip" data-a="cfc" aria-pressed="false">CFC</button>
+        <button class="chip" data-a="personal" aria-pressed="false">Personal</button>
+        <span id="capmsg" role="status"></span>
+      </div>
+    </div>
+    <div class="grid">
+      <div class="panel">
+        <h2>Morning brief</h2>
+        <div id="brief" class="brief"><p class="empty">Loading…</p></div>
+      </div>
+      <div class="panel">
+        <h2>Needs you</h2>
+        <ul class="list" id="needs"><li class="empty">Loading…</li></ul>
+      </div>
+      <div class="panel">
+        <h2>Today</h2>
+        <ul class="list" id="sched"><li class="empty">Loading…</li></ul>
+      </div>
+      <div class="panel">
+        <h2>Reminders</h2>
+        <ul class="list" id="rem"><li class="empty">Loading…</li></ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="v-calendar" hidden>
+    <div class="calbar">
+      <span class="title" id="caltitle"></span>
+      <button id="prev" aria-label="Previous day">‹</button>
+      <button id="tod">Today</button>
+      <button id="next" aria-label="Next day">›</button>
+      <input type="date" id="pick" aria-label="Go to date">
+      <button id="addev" class="pri">Add</button>
+    </div>
+    <div class="week" id="week"></div>
+    <div id="cal"></div>
+  </section>
+
+  <section id="v-notes" hidden>
+    <div class="tools">
+      <input type="search" id="q" placeholder="Search notes" aria-label="Search notes">
+    </div>
+    <div class="chips" id="nareas">
+      <button class="chip" data-a="all" aria-pressed="true">All</button>
+      <button class="chip" data-a="padel" aria-pressed="false">PADEL FVR</button>
+      <button class="chip" data-a="cfc" aria-pressed="false">CFC</button>
+      <button class="chip" data-a="personal" aria-pressed="false">Personal</button>
+    </div>
+    <div id="notes" data-live></div>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <form id="evform" method="dialog">
+    <h2 id="dlgt">New event</h2>
+    <label>What<input id="ev-title" required></label>
+    <div class="two">
+      <label>Area<select id="ev-area"><option value="padel">PADEL FVR</option><option value="cfc">CFC</option><option value="personal">Personal</option></select></label>
+      <label>Date<input type="date" id="ev-date" required></label>
+    </div>
+    <div class="two">
+      <label>Start<input type="time" id="ev-start" step="900"></label>
+      <label>End<input type="time" id="ev-end" step="900"></label>
+    </div>
+    <label>Note<input id="ev-note"></label>
+    <label id="ev-repwrap">Repeat weekly<select id="ev-rep"><option value="1">Just this once</option><option value="4">4 weeks</option><option value="8">8 weeks</option><option value="12">12 weeks</option><option value="16">16 weeks</option></select></label>
+    <div class="acts">
+      <button type="button" class="del" id="ev-del" hidden>Delete</button>
+      <button type="button" id="ev-cancel">Cancel</button>
+      <button type="submit" class="pri" id="ev-save">Save</button>
+    </div>
+  </form>
+</dialog>
+<div id="toast" role="status"><span id="tmsg"></span><button id="tundo">Undo</button></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>{const[y,m,d]=String(s).split('-').map(Number);return new Date(y,m-1,d)};
+const addDays=(s,n)=>{const d=parse(s);d.setDate(d.getDate()+n);return ymd(d)};
+const today=()=>ymd(new Date());
+const isDate=s=>/^\d{4}-\d\d-\d\d$/.test(s||'');
+const isTime=s=>/^\d\d:\d\d$/.test(s||'');
+const fmtDay=s=>parse(s).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+const fmtTime=t=>{if(!isTime(t))return'';let[h,m]=t.split(':').map(Number);const ap=h>=12?'pm':'am';h=h%12||12;return h+(m?':'+pad(m):'')+ap};
+const mins=t=>{const[h,m]=t.split(':').map(Number);return h*60+m};
+const hhmm=m=>pad(Math.floor(m/60)%24)+':'+pad(m%60);
+const AREAS={padel:'PADEL FVR',cfc:'CFC',personal:'Personal'};
+const area=a=>AREAS[a]?a:'personal';
+const tag=a=>`<span class="tag ${area(a)}">${AREAS[area(a)]}</span>`;
+const safeUrl=u=>/^https:\/\//.test(u||'')?u:'';
+const H=48, START=6, END=24;
+
+const S={items:[],events:[],needs:[],brief:null,day:today(),narea:'all',carea:'auto',q:'',got:{}};
+let db=null,sample=null,view='today',pending=false;
+
+/* toast with undo */
+let undoFn=null,tt=0;
+function toast(msg,undo){$('#tmsg').textContent=msg;undoFn=undo||null;$('#tundo').hidden=!undo;$('#toast').style.display='flex';clearTimeout(tt);tt=setTimeout(()=>{$('#toast').style.display='none';undoFn=null},6000)}
+$('#tundo').addEventListener('click',async()=>{const f=undoFn;undoFn=null;$('#toast').style.display='none';if(f)try{await f()}catch(e){warn('Undo failed: '+e.message)}});
+function warn(m){const w=$('#warn');w.textContent=m;w.style.display=m?'block':'none'}
+
+/* routing */
+function route(){const h=location.hash.slice(1);view=['today','calendar','notes'].includes(h)?h:'today';
+  for(const v of['today','calendar','notes']){$('#v-'+v).hidden=v!==view;const a=$('#n-'+v);v===view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')}
+  render()}
+addEventListener('hashchange',route);
+
+function render(){
+  if(document.activeElement&&document.activeElement.closest('[data-live]')){pending=true;return}
+  pending=false;
+  if(view==='today')renderToday();else if(view==='calendar')renderCal();else renderNotes();
+}
+document.addEventListener('focusout',()=>setTimeout(()=>{if(pending)render()},0));
+
+/* ---------- today ---------- */
+function openItems(){return S.items.filter(i=>!i.done)}
+function dueSort(a,b){return (a.due||'9999').localeCompare(b.due||'9999')||(a.time||'99').localeCompare(b.time||'99')||(a.created||0)-(b.created||0)}
+function dayEvents(d){return S.events.filter(e=>e.date===d).sort((a,b)=>(a.start||'').localeCompare(b.start||''))}
+function autoBrief(){
+  const t=today(),late=openItems().filter(i=>i.due&&i.due<t),due=openItems().filter(i=>i.due===t),ev=dayEvents(t),f=[];
+  if(late.length)f.push(`${late.length} overdue reminder${late.length>1?'s':''}: ${late[0].text}`);
+  S.needs.slice(0,2).forEach(n=>f.push(n.title));
+  if(ev.length)f.push(`First up: ${ev[0].title}${ev[0].start?' at '+fmtTime(ev[0].start):''}`);
+  due.slice(0,2).forEach(i=>f.push(i.text));
+  return f.slice(0,4);
+}
+function renderToday(){
+  const h=new Date().getHours();
+  $('#hello').textContent=(h<12?'Good morning':h<17?'Good afternoon':'Good evening')+'. '+new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})+'.';
+  const loaded=S.got.items&&S.got.events&&S.got.needs;
+  /* brief */
+  const b=S.brief,el=$('#brief');
+  if(b&&Array.isArray(b.focus)){
+    el.innerHTML=`<ol class="focus">${b.focus.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`+
+      (Array.isArray(b.sections)?b.sections.map(s=>`<h3>${esc(s.title)}</h3>${(s.lines||[]).map(l=>`<p>${esc(l)}</p>`).join('')}`).join(''):'')+
+      `<p class="sub" style="margin-top:10px">Written ${b.written?new Date(b.written).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}):''}${b.by?' by '+esc(b.by):''}. ${sample?'<button class="link" id="rebrief">Rewrite</button>':''}</p>`;
+  }else if(!loaded){el.innerHTML='<p class="empty">Loading…</p>'}
+  else{
+    const f=autoBrief();
+    el.innerHTML=(f.length?`<ol class="focus">${f.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:'<p class="empty">Nothing on your plate yet. Add a note above, or put something on the calendar.</p>')+
+      `<p class="sub">Quick summary from your notes and calendar.${sample?' <button class="link" id="rebrief">Write my brief with Claude</button>':''}</p>`;
+  }
+  const rb=$('#rebrief');if(rb)rb.addEventListener('click',writeBrief);
+  /* needs */
+  $('#needs').innerHTML=!S.got.needs?'<li class="empty">Loading…</li>':S.needs.length?S.needs.map(n=>{const u=safeUrl(n.link);return `<li><div class="grow"><div>${esc(n.title)}</div>${n.detail?`<div class="sub">${esc(n.detail)}</div>`:''}<div class="meta" style="margin-top:4px">${tag(n.area)}${n.date?`<span class="when">${esc(fmtDay(n.date))}${n.time?' '+fmtTime(n.time):''}</span>`:''}${u?`<a href="${esc(u)}" class="when">Open</a>`:''}</div></div><button data-done="${esc(n.id)}">Done</button></li>`}).join(''):'<li class="empty">All clear. Your agents will list matches to fill, unpaid invoices and parents to remind here.</li>';
+  /* schedule */
+  const ev=dayEvents(today());
+  $('#sched').innerHTML=!S.got.events?'<li class="empty">Loading…</li>':ev.length?ev.map(e=>`<li><span class="when" style="width:4.6em">${e.start?fmtTime(e.start):'All day'}</span><span class="grow">${esc(e.title)}${e.note?`<span class="sub"> · ${esc(e.note)}</span>`:''}</span>${tag(e.area)}</li>`).join(''):'<li class="empty">Nothing on the calendar today.</li>';
+  /* reminders */
+  const t=today(),wk=addDays(t,7),r=openItems().filter(i=>i.due&&i.due<=wk).sort(dueSort),anyt=openItems().filter(i=>!i.due).length;
+  $('#rem').innerHTML=!S.got.items?'<li class="empty">Loading…</li>':(r.length?r.map(i=>`<li><input type="checkbox" data-tick="${esc(i.id)}" aria-label="Done"><span class="grow">${esc(i.text)}</span><span class="when ${i.due<t?'late':''}">${i.due===t?'Today':i.due===addDays(t,1)?'Tomorrow':esc(fmtDay(i.due))}${i.time?' '+fmtTime(i.time):''}</span></li>`).join(''):'<li class="empty">No reminders due this week.</li>')+(anyt?`<li><a href="#notes" class="sub">${anyt} more note${anyt>1?'s':''} without a date</a></li>`:'');
+}
+$('#needs').addEventListener('click',async e=>{const id=e.target.dataset.done;if(!id||!db)return;e.target.disabled=true;try{await db.doc('needs/'+id).update({status:'done',doneAt:Date.now()});toast('Marked done',()=>db.doc('needs/'+id).update({status:'open'}))}catch(x){warn('Could not save: '+x.message);e.target.disabled=false}});
+$('#rem').addEventListener('change',e=>{const id=e.target.dataset.tick;if(id)setDone(id,true)});
+async function setDone(id,v){if(!db)return;try{await db.doc('items/'+id).update({done:v,doneAt:v?Date.now():null});if(v)toast('Done',()=>db.doc('items/'+id).update({done:false,doneAt:null}))}catch(x){warn('Could not save: '+x.message)}}
+
+/* brief by Claude */
+async function writeBrief(){
+  if(!sample||!db)return;const btn=$('#rebrief');if(btn){btn.disabled=true;btn.textContent='Writing…'}
+  const t=today();
+  const data={today:t,weekday:new Date().toLocaleDateString(undefined,{weekday:'long'}),
+    calendar:dayEvents(t).map(e=>({title:e.title,area:AREAS[area(e.area)],start:e.start,end:e.end,note:e.note})),
+    needs:S.needs.map(n=>({title:n.title,detail:n.detail,area:AREAS[area(n.area)],date:n.date})),
+    reminders:openItems().filter(i=>i.due&&i.due<=addDays(t,2)).map(i=>({text:i.text,due:i.due,area:AREAS[area(i.area)]})),
+    undated:openItems().filter(i=>!i.due).slice(0,15).map(i=>i.text)};
+  try{
+    const r=await sample.json(`You write a short morning brief for Yus, who manages the PADEL FVR padel club full time and runs City Futsal Club (CFC), a youth futsal training business. Be direct, no fluff. Use only the data below; do not invent anything.\n\nData (JSON):\n${JSON.stringify(data)}\n\nReturn JSON only: {"focus":[up to 3 short sentences: the most important things to do today, most urgent first],"sections":[{"title":"PADEL FVR"|"CFC"|"Personal","lines":[short lines]}]} Leave out sections with nothing in them.`,{modelTier:'quick'});
+    const focus=Array.isArray(r?.focus)?r.focus.map(String).slice(0,3):[];
+    const sections=Array.isArray(r?.sections)?r.sections.map(s=>({title:String(s.title||''),lines:Array.isArray(s.lines)?s.lines.map(String).slice(0,8):[]})).filter(s=>s.lines.length):[];
+    if(!focus.length)throw{message:'Claude returned an empty brief'};
+    await db.doc('briefs/'+t).set({date:t,focus,sections,written:Date.now(),by:'Claude (from the app)'});
+  }catch(e){if(e.code==='not_granted')sample=null;warn('Could not write the brief: '+(e.message||e.code));renderToday()}
+}
+
+/* capture */
+for(const c of document.querySelectorAll('#capareas .chip'))c.addEventListener('click',()=>{S.carea=c.dataset.a;for(const x of document.querySelectorAll('#capareas .chip'))x.setAttribute('aria-pressed',x===c)});
+$('#cap').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();capture()}});
+$('#capgo').addEventListener('click',capture);
+async function capture(){
+  const text=$('#cap').value.trim();if(!text)return;
+  if(!db){$('#capmsg').textContent='Not saved: your storage is not connected.';return}
+  const go=$('#capgo');go.disabled=true;$('#capmsg').textContent=sample?'Filing…':'Saving…';
+  let r=null;
+  if(sample){
+    const now=new Date();
+    try{r=await sample.json(`Turn this note into one record for a personal organiser. Today is ${now.toLocaleDateString('en-CA',{weekday:'long'})} ${today()}, local time ${hhmm(now.getHours()*60+now.getMinutes())}.\nAreas: "padel" = PADEL FVR padel club (matches, events, staff, courts); "cfc" = City Futsal Club youth futsal training (parents, players, sessions, invoices, leads); "personal" = anything else.${S.carea!=='auto'?` The user chose area "${S.carea}".`:''}\nIf the note is something happening at a specific time (a session, meeting, appointment, shift), kind is "event" with date and start (and end if given; otherwise null). Otherwise kind is "note": a to-do or reminder, with date only if the note says when (e.g. "Friday", "tomorrow", "next week" = next Monday), and time only if a time is given.\nRewrite the text as a short, clear to-do or event title in the user's words; keep names, numbers and details.\nNote: ${JSON.stringify(text)}\nReturn JSON only: {"kind":"note"|"event","text":string,"area":"padel"|"cfc"|"personal","date":"YYYY-MM-DD"|null,"start":"HH:MM"|null,"end":"HH:MM"|null}`,{modelTier:'quick'})}
+    catch(e){if(e.code==='not_granted')sample=null}
+  }
+  const a=S.carea!=='auto'?S.carea:area(r?.area);
+  const t=String(r?.text||text).slice(0,500);
+  try{
+    let ref,msg;
+    if(r?.kind==='event'&&isDate(r.date)&&isTime(r.start)){
+      const end=isTime(r.end)&&r.end>r.start?r.end:hhmm(Math.min(mins(r.start)+60,1439));
+      ref=await db.collection('events').add({title:t,area:a,date:r.date,start:r.start,end,note:'',source:'capture',created:Date.now()});
+      msg=`Added to calendar: ${fmtDay(r.date)} ${fmtTime(r.start)}`;
+    }else{
+      ref=await db.collection('items').add({text:t,area:a,due:isDate(r?.date)?r.date:null,time:isDate(r?.date)&&isTime(r?.start)?r.start:null,done:false,created:Date.now(),source:'capture',raw:text===t?null:text});
+      msg=isDate(r?.date)?`Reminder for ${fmtDay(r.date)}`:'Saved to notes';
+    }
+    $('#cap').value='';$('#capmsg').textContent='';
+    toast(msg+' · '+AREAS[a],()=>ref.delete());
+  }catch(e){$('#capmsg').textContent='Not saved: '+(e.message||e.code)}
+  go.disabled=false;
+}
+
+/* ---------- calendar ---------- */
+function lay(evs){
+  const out=[];let cl=[],cols=[],end=-1;
+  const flush=()=>{cl.forEach(o=>o.n=cols.length);cl=[];cols=[]};
+  for(const e of evs){
+    const s=mins(e.start);let f=isTime(e.end)?mins(e.end):s+60;if(f<=s)f=s+30;
+    if(cl.length&&s>=end)flush();
+    let c=cols.findIndex(x=>x<=s);if(c<0){c=cols.length;cols.push(f)}else cols[c]=f;
+    const o={e,s,f,c};cl.push(o);out.push(o);end=Math.max(end,f);
+  }
+  flush();return out;
+}
+function renderCal(){
+  const d=S.day,t=today();
+  $('#caltitle').textContent=parse(d).toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
+  $('#pick').value=d;
+  const p=parse(d),mon=addDays(d,-((p.getDay()+6)%7));
+  $('#week').innerHTML=[0,1,2,3,4,5,6].map(i=>{const x=addDays(mon,i),n=S.events.filter(e=>e.date===x).length;return `<button data-day="${x}" aria-pressed="${x===d}" class="${x===t?'today':''}"><span>${parse(x).toLocaleDateString(undefined,{weekday:'short'})}</span><b>${parse(x).getDate()}</b><span class="dot">${n?n+' ev':'&nbsp;'}</span></button>`}).join('');
+  const evs=dayEvents(d),lanes=Object.keys(AREAS),hh=(END-START)*H;
+  let html=`<div class="calbox" id="calbox"><div class="cal" style="--h:${H}px"><div class="hd"></div>${lanes.map(l=>`<div class="hd">${AREAS[l]}</div>`).join('')}`;
+  const allday=evs.filter(e=>!isTime(e.start));
+  if(allday.length)html+=`<div class="allday"><div>All day</div>${lanes.map(l=>`<div>${allday.filter(e=>area(e.area)===l).map(e=>`<button class="ev flat ${l}" data-ev="${esc(e.id)}"><b>${esc(e.title)}</b></button>`).join('')}</div>`).join('')}</div>`;
+  html+=`<div class="times" style="height:${hh}px">${Array.from({length:END-START},(_,i)=>i?`<span style="top:${i*H}px">${fmtTime(hhmm((START+i)*60))}</span>`:'').join('')}</div>`;
+  const nowM=new Date().getHours()*60+new Date().getMinutes();
+  for(const l of lanes){
+    const timed=evs.filter(e=>isTime(e.start)&&area(e.area)===l);
+    html+=`<div class="lane" style="height:${hh}px">${d===t&&nowM>=START*60?`<div class="now" style="top:${(nowM-START*60)/60*H}px"></div>`:''}${lay(timed).map(o=>{
+      const top=Math.max(0,(o.s-START*60)/60*H),ht=Math.max(22,(Math.min(o.f,END*60)-Math.max(o.s,START*60))/60*H);
+      return `<button class="ev ${l}" data-ev="${esc(o.e.id)}" style="top:${top}px;height:${ht}px;left:calc(${o.c/o.n*100}% + 2px);width:calc(${100/o.n}% - 4px)"><b>${esc(o.e.title)}</b>${fmtTime(o.e.start)}–${fmtTime(o.e.end)}${o.e.note?' · '+esc(o.e.note):''}</button>`}).join('')}</div>`;
+  }
+  $('#cal').innerHTML=html+'</div></div>';
+  const box=$('#calbox');if(S.calY!=null&&S.calDay===d)box.scrollTop=S.calY;else{const first=evs.filter(e=>isTime(e.start))[0],m=d===t?Math.max(nowM-90,START*60):first?mins(first.start)-30:8*60;box.scrollTop=Math.max(0,(m-START*60)/60*H)}
+  S.calDay=d;box.addEventListener('scroll',()=>{S.calY=box.scrollTop},{passive:true});
+}
+$('#week').addEventListener('click',e=>{const b=e.target.closest('[data-day]');if(b){S.day=b.dataset.day;renderCal()}});
+$('#prev').addEventListener('click',()=>{S.day=addDays(S.day,-1);renderCal()});
+$('#next').addEventListener('click',()=>{S.day=addDays(S.day,1);renderCal()});
+$('#tod').addEventListener('click',()=>{S.day=today();renderCal()});
+$('#pick').addEventListener('change',e=>{if(isDate(e.target.value)){S.day=e.target.value;renderCal()}});
+addEventListener('keydown',e=>{if(view!=='calendar'||e.target.closest('input,textarea,select,dialog'))return;if(e.key==='ArrowLeft')$('#prev').click();if(e.key==='ArrowRight')$('#next').click()});
+
+/* event dialog */
+let editing=null;
+function openEv(ev,lane,start){
+  editing=ev||null;
+  $('#dlgt').textContent=ev?'Edit event':'New event';
+  $('#ev-title').value=ev?.title||'';$('#ev-area').value=area(ev?.area||lane||'personal');
+  $('#ev-date').value=ev?.date||S.day;$('#ev-start').value=ev?.start||start||'';$('#ev-end').value=ev?.end||(start?hhmm(mins(start)+60):'');
+  $('#ev-note').value=ev?.note||'';$('#ev-rep').value='1';$('#ev-repwrap').hidden=!!ev;$('#ev-del').hidden=!ev;
+  $('#dlg').showModal();
+}
+$('#addev').addEventListener('click',()=>openEv(null));
+$('#cal').addEventListener('click',e=>{
+  const b=e.target.closest('[data-ev]');if(b){const ev=S.events.find(x=>x.id===b.dataset.ev);if(ev)openEv(ev);return}
+  const lane=e.target.closest('.lane');if(lane){const r=lane.getBoundingClientRect(),m=START*60+Math.floor((e.clientY-r.top)/H*2)*30,i=[...lane.parentNode.querySelectorAll('.lane')].indexOf(lane);openEv(null,Object.keys(AREAS)[i],hhmm(m))}
+});
+$('#ev-cancel').addEventListener('click',()=>$('#dlg').close());
+$('#evform').addEventListener('submit',async e=>{
+  e.preventDefault();if(!db){warn('Your storage is not connected.');return}
+  const v={title:$('#ev-title').value.trim(),area:$('#ev-area').value,date:$('#ev-date').value,start:$('#ev-start').value||null,end:$('#ev-end').value||null,note:$('#ev-note').value.trim()};
+  if(!v.title||!isDate(v.date))return;
+  if(v.start&&v.end&&v.end<=v.start)v.end=hhmm(Math.min(mins(v.start)+60,1439));
+  if(v.start&&!v.end)v.end=hhmm(Math.min(mins(v.start)+60,1439));
+  $('#ev-save').disabled=true;
+  try{
+    if(editing){const old={...editing};delete old.id;await db.doc('events/'+editing.id).update(v);toast('Event updated',()=>db.doc('events/'+editing.id).set(old))}
+    else{const n=+$('#ev-rep').value||1,refs=[],series=n>1?'s'+Date.now():null;
+      for(let i=0;i<n;i++)refs.push(await db.collection('events').add({...v,date:addDays(v.date,7*i),series,source:'app',created:Date.now()}));
+      toast(n>1?`Added ${n} weekly events`:'Event added',async()=>{for(const r of refs)await r.delete()})}
+    $('#dlg').close();S.day=v.date;renderCal();
+  }catch(x){warn('Could not save: '+x.message)}
+  $('#ev-save').disabled=false;
+});
+$('#ev-del').addEventListener('click',async()=>{
+  if(!editing||!db)return;const id=editing.id,old={...editing};delete old.id;
+  try{await db.doc('events/'+id).delete();$('#dlg').close();toast('Event deleted',()=>db.doc('events/'+id).set(old))}catch(x){warn('Could not delete: '+x.message)}
+});
+
+/* ---------- notes ---------- */
+for(const c of document.querySelectorAll('#nareas .chip'))c.addEventListener('click',()=>{S.narea=c.dataset.a;for(const x of document.querySelectorAll('#nareas .chip'))x.setAttribute('aria-pressed',x===c);renderNotes()});
+$('#q').addEventListener('input',e=>{S.q=e.target.value.toLowerCase();renderNotes()});
+function row(i){
+  return `<li class="row ${i.done?'done':''}" data-id="${esc(i.id)}"><input type="checkbox" data-f="done" ${i.done?'checked':''} aria-label="Done"><input class="t" data-f="text" value="${esc(i.text)}" aria-label="Note"><span class="meta"><input type="date" data-f="due" value="${isDate(i.due)?i.due:''}" aria-label="Due date"><select data-f="area" aria-label="Area">${Object.keys(AREAS).map(a=>`<option value="${a}" ${area(i.area)===a?'selected':''}>${AREAS[a]}</option>`).join('')}</select><button class="x" data-f="del" aria-label="Delete">×</button></span></li>`;
+}
+function renderNotes(){
+  if(!S.got.items){$('#notes').innerHTML='<p class="empty">Loading…</p>';return}
+  const t=today(),wk=addDays(t,7);
+  const m=S.items.filter(i=>(S.narea==='all'||area(i.area)===S.narea)&&(!S.q||String(i.text).toLowerCase().includes(S.q)));
+  const open=m.filter(i=>!i.done).sort(dueSort),done=m.filter(i=>i.done).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
+  const g=[['Overdue',open.filter(i=>i.due&&i.due<t)],['Today',open.filter(i=>i.due===t)],['Next 7 days',open.filter(i=>i.due>t&&i.due<=wk)],['Later',open.filter(i=>i.due>wk)],['No date',open.filter(i=>!i.due)]];
+  let h=g.filter(x=>x[1].length).map(([n,l])=>`<h3>${n} · ${l.length}</h3><ul class="list">${l.map(row).join('')}</ul>`).join('');
+  if(!open.length)h=`<p class="empty">${S.items.length?'Nothing open here.':'No notes yet. Type one on the Today page, or tell Claude in chat: “note down …”.'}</p>`;
+  if(done.length)h+=`<details><summary>Done · ${done.length}</summary><ul class="list">${done.slice(0,50).map(row).join('')}</ul></details>`;
+  $('#notes').innerHTML=h;
+}
+$('#notes').addEventListener('change',async e=>{
+  const li=e.target.closest('[data-id]'),f=e.target.dataset.f;if(!li||!f||!db)return;const id=li.dataset.id;
+  if(f==='done')return setDone(id,e.target.checked);
+  const v=f==='due'?(e.target.value||null):e.target.value.trim();if(f==='text'&&!v)return;
+  try{await db.doc('items/'+id).update({[f]:v})}catch(x){warn('Could not save: '+x.message)}
+});
+$('#notes').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('t'))e.target.blur()});
+$('#notes').addEventListener('click',async e=>{
+  if(e.target.dataset.f!=='del'||!db)return;const id=e.target.closest('[data-id]').dataset.id,it=S.items.find(x=>x.id===id);if(!it)return;
+  const old={...it};delete old.id;
+  try{await db.doc('items/'+id).delete();toast('Note deleted',()=>db.doc('items/'+id).set(old))}catch(x){warn('Could not delete: '+x.message)}
+});
+
+/* ---------- data ---------- */
+route();
+setInterval(()=>{if(view==='today')render()},5*60*1000);
+const lt=setTimeout(()=>{if(!(S.got.items&&S.got.events))warn("Can't reach your saved data yet. It will appear when the connection comes back.")},10000);
+(async()=>{
+  db=await claude.use('db');
+  if(!db){clearTimeout(lt);warn('Your saved data is not available in this view. Open Yamhub from claude.ai while signed in.');S.got={items:1,events:1,needs:1};render();return}
+  const got=k=>snap=>{if(!snap.metadata.fromCache){S.got[k]=1;if(S.got.items&&S.got.events){clearTimeout(lt);if($('#warn').textContent.startsWith("Can't reach"))warn('')}}else S.got[k]=S.got[k]||(snap.size>0?1:0);};
+  const fail=k=>e=>{S.got[k]=1;warn('Could not load '+k+': '+e.message);render()};
+  db.collection('items').onSnapshot(s=>{S.items=s.docs.map(d=>({...d.data(),id:d.id}));got('items')(s);render()},fail('notes'));
+  db.collection('events').where('date','>=',addDays(today(),-60)).onSnapshot(s=>{S.events=s.docs.map(d=>({...d.data(),id:d.id})).filter(e=>isDate(e.date));got('events')(s);render()},fail('calendar'));
+  db.collection('needs').where('status','==','open').onSnapshot(s=>{S.needs=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));got('needs')(s);render()},fail('needs'));
+  db.doc('briefs/'+today()).onSnapshot(s=>{S.brief=s.exists?s.data():null;render()},()=>{});
+})();
+(async()=>{sample=await claude.use('sample');if(sample&&view==='today')render()})();
+(async()=>{
+  const d=await claude.use('dictation');if(!d)return;const mic=$('#mic');mic.hidden=false;let on=false;
+  d.onFinal(({text})=>{const c=$('#cap');c.value=(c.value?c.value.trimEnd()+' ':'')+text});
+  d.onState(({state})=>{on=state==='listening';mic.textContent=on?'Stop':'Mic';mic.classList.toggle('pri',on)});
+  mic.addEventListener('click',()=>{if(on)d.stop().catch(()=>{});else d.start().catch(e=>{if(e?.code==='not_granted')mic.hidden=true})});
+})();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#cap,#q').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

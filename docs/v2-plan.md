@@ -42,3 +42,7 @@ v1 stalled because the visuals ate the time. v2 does not repeat that.
 
 ## brain-os (v1)
 Retired. Kept as a read-only archive, not deleted: its PADEL rules (`docs/padel/`) and matchmaking engine (`src/padel/engine.ts`) are reused in v2.
+
+## Status
+- **2026-12-16: Yamhub v2 app live** (private): https://claude.ai/artifact/YZvk83B4KCUMRZ3RpBk3tX. Data format: `docs/app-data.md`.
+- **2026-12-16: morning brief scheduled**, daily 6:41 am Vancouver (scheduled task "Yamhub morning brief", fresh session each day, push notification on finish). Test run passed: it read the app data and saved `briefs/<date>`. Gmail is not attached to the task yet; the owner adds it at https://claude.ai/code/routines/trig_012kBpytSRg1jJ6d3jZeGhtr.

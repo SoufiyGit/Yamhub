@@ -241,8 +241,68 @@ export function bestGroups<T>(existing: number[], candidates: Scored<T>[], neede
 /* Staff                                                               */
 /* ------------------------------------------------------------------ */
 
-export function isStaff(pbpId: number, knowledge: Record<string, PlayerKnowledge>): boolean {
-  return knowledge[String(pbpId)]?.staff?.value === true;
+/** Staff, also when they play from a second account (same full name or linked with sameAs). */
+export function isStaff(pbpId: number, knowledge: Record<string, PlayerKnowledge>, name?: string | null): boolean {
+  return knowledge[String(pbpId)]?.staff?.value === true || personIndex(knowledge).staff(pbpId, name);
+}
+
+/* ------------------------------------------------------------------ */
+/* One person, several PlaybyPoint accounts                            */
+/* ------------------------------------------------------------------ */
+
+/** Name for comparing accounts: lower case, no accents or punctuation, single spaces. */
+export function normName(name: string | null | undefined): string {
+  return String(name ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+/**
+ * Who a player is across accounts. Some players have two PlaybyPoint accounts with the
+ * same name (or Yus linked them with `sameAs` in padel/knowledge). Two accounts are one
+ * person when they share a full name (two words or more) or are linked either way.
+ */
+export interface PersonIndex {
+  ids(pbpId: number): Set<number>;
+  sameAny(pbpId: number, name: string | null | undefined, others: { pbpId: number; name?: string | null }[]): boolean;
+  staff(pbpId: number, name: string | null | undefined): boolean;
+}
+
+export function personIndex(knowledge: Record<string, PlayerKnowledge>): PersonIndex {
+  const links = new Map<number, Set<number>>();
+  const link = (a: number, b: number) => {
+    if (!links.has(a)) links.set(a, new Set([a]));
+    links.get(a)!.add(b);
+  };
+  for (const k of Object.values(knowledge)) {
+    for (const o of k.sameAs ?? []) {
+      link(k.pbpId, Number(o));
+      link(Number(o), k.pbpId);
+    }
+  }
+  const staffIds = new Set(Object.values(knowledge).filter((k) => k.staff?.value).map((k) => k.pbpId));
+  const fullName = (n: string | null | undefined) => {
+    const x = normName(n);
+    return x.split(" ").length >= 2 ? x : "";
+  };
+  const staffNames = new Set(Object.values(knowledge).filter((k) => k.staff?.value).map((k) => fullName(k.name)).filter(Boolean));
+  const ids = (pbpId: number) => links.get(pbpId) ?? new Set([pbpId]);
+  return {
+    ids,
+    sameAny(pbpId, name, others) {
+      const mine = ids(pbpId);
+      const n = fullName(name);
+      return others.some((o) => mine.has(o.pbpId) || ids(o.pbpId).has(pbpId) || (!!n && fullName(o.name) === n));
+    },
+    staff(pbpId, name) {
+      for (const id of ids(pbpId)) if (staffIds.has(id)) return true;
+      const n = fullName(name);
+      return !!n && staffNames.has(n);
+    },
+  };
 }
 
 /** Paying players' usable ratings, with staff excluded (owner exception). */
@@ -251,7 +311,7 @@ export function payingRatings(players: MatchPlayer[], knowledge: Record<string, 
   let unrated = 0;
   let staff = 0;
   for (const p of players) {
-    if (isStaff(p.pbpId, knowledge)) {
+    if (isStaff(p.pbpId, knowledge, p.name)) {
       staff++;
       continue;
     }
@@ -481,6 +541,7 @@ export interface CandidateContext {
 export function candidatesFor(v: MatchView, ctx: CandidateContext): { list: Candidate[]; excluded: Record<string, number> } {
   const m = v.match;
   const inMatch = new Set(m.players.map((p) => p.pbpId));
+  const people = personIndex(ctx.knowledge);
   const day = weekdayOf(m.date);
   const block = timeBlockOf(m.start);
   const s0 = hhmmToMinutes(m.start);
@@ -495,8 +556,13 @@ export function candidatesFor(v: MatchView, ctx: CandidateContext): { list: Cand
 
   for (const p of ctx.roster) {
     if (inMatch.has(p.pbpId)) continue;
+    // Same person already in under another account (same full name, or linked with sameAs).
+    if (people.sameAny(p.pbpId, p.name, m.players)) {
+      ex("already in this game under another account");
+      continue;
+    }
     const k = ctx.knowledge[String(p.pbpId)];
-    if (k?.staff?.value) continue;
+    if (k?.staff?.value || people.staff(p.pbpId, p.name)) continue;
     if (p.coach) {
       ex("coach account");
       continue;
@@ -521,7 +587,11 @@ export function candidatesFor(v: MatchView, ctx: CandidateContext): { list: Cand
       ex("already invited to another game at this time");
       continue;
     }
-    const conflicts = ctx.busy.get(p.pbpId)?.some((b) => b.start < e0 && s0 < b.end);
+    const conflicts =
+      [...people.ids(p.pbpId)].some((id) => ctx.busy.get(id)?.some((b) => b.start < e0 && s0 < b.end)) ||
+      !!ctx.matches?.some(
+        (x) => x.id !== m.id && x.date === m.date && x.status !== "cancelled" && hhmmToMinutes(x.start) < e0 && s0 < hhmmToMinutes(x.end) && people.sameAny(p.pbpId, p.name, x.players),
+      );
     if (conflicts) {
       ex("booked at an overlapping time");
       continue;
@@ -666,9 +736,9 @@ export function recruitmentProgress(matchId: string, list: Candidate[], invitati
  * need for staff close to start. Never assigns anyone.
  */
 export function staffFallback(v: MatchView, roster: RosterPlayer[], knowledge: Record<string, PlayerKnowledge>, payingCandidates: number | Candidate[], invitations: Invitation[] = []) {
-  const inMatch = new Set(v.match.players.map((p) => p.pbpId));
+  const people = personIndex(knowledge);
   const staff = Object.values(knowledge)
-    .filter((k) => k.staff?.value && !inMatch.has(k.pbpId))
+    .filter((k) => k.staff?.value && !people.sameAny(k.pbpId, k.name, v.match.players))
     .map((k) => ({ pbpId: k.pbpId, name: k.name ?? roster.find((r) => r.pbpId === k.pbpId)?.name ?? `Player ${k.pbpId}` }));
   const progress: Recruitment = Array.isArray(payingCandidates)
     ? recruitmentProgress(v.match.id, payingCandidates, invitations)
@@ -909,9 +979,9 @@ export function revenueView(store: { settings: Settings; outcomes: MatchOutcome[
 
 /** Infer an outcome from what the latest snapshot shows (owner confirms before it is recorded). */
 export function suggestOutcome(m: MatchDetail, knowledge: Record<string, PlayerKnowledge>, invitations: Invitation[]): Omit<MatchOutcome, "recordedAt"> {
-  const staffSpots = m.players.filter((p) => isStaff(p.pbpId, knowledge)).length;
+  const staffSpots = m.players.filter((p) => isStaff(p.pbpId, knowledge, p.name)).length;
   const invited = new Set(invitations.filter((i) => i.matchId === m.id && i.status !== "drafted").map((i) => i.pbpId));
-  const recruitedSpots = m.players.filter((p) => invited.has(p.pbpId) && !isStaff(p.pbpId, knowledge)).length;
+  const recruitedSpots = m.players.filter((p) => invited.has(p.pbpId) && !isStaff(p.pbpId, knowledge, p.name)).length;
   let kind: MatchOutcome["kind"];
   if (m.status === "cancelled") kind = "cancelled";
   else if (m.players.length < m.capacity) kind = "played-short";

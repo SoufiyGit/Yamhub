@@ -13,10 +13,12 @@
  * pasted into Yamhub's PADEL FVR workspace. It stays in the owner's browser.
  *
  * Usage (in the PlaybyPoint tab's console or via Claude in Chrome):
- *   await yamhubCollect({ days: 2, roster: true, revenue: true })
+ *   await yamhubCollect({ days: 2, roster: true, revenue: true, eventLinks })
+ *     eventLinks: the app's memory/padel-event-links text, or {title: slug}; gives events their join link.
+ *   await yamhubFindPlayer("name or email")   find a player in the All Users report without its search box
  */
 (function () {
-  const VERSION = "2.0.0";
+  const VERSION = "2.1.0";
   // Background tabs throttle setTimeout to about once a minute, which would
   // stall a refresh. MessageChannel callbacks are not throttled, so waits use them.
   const chan = new MessageChannel();
@@ -94,6 +96,14 @@
     if (/reserv/.test(k) || /^Reservation/.test(text)) return "reservation";
     return "other";
   }
+  // Americanos, FVRcanos, open play and socials are booked as clinics or events in PlaybyPoint.
+  function groupKind(kind, title) {
+    if (/tournament|showdown/i.test(title)) return "tournament";
+    if (/league/i.test(title)) return "league";
+    if (/americano|fvrcano|mexicano|open play|social|bring a friend|date night|round robin/i.test(title)) return "social";
+    if (/clinic|coach|academy|assessment/i.test(title)) return "clinic";
+    return kind;
+  }
   const num = (v) => (v == null || v === "" || Number.isNaN(Number(v)) ? null : Number(v));
   const isoOrRaw = (t) => {
     const d = new Date(t);
@@ -128,7 +138,7 @@
       const text = el.innerText || "";
       let kind = kindOf(p, text);
       // Coach private-lesson availability shows as "Clinic ... Private Lesson" blocks (capacity 1): not a group event.
-      if (kind === "clinic" && /private lesson/i.test(text)) kind = "lesson";
+      if ((kind === "clinic" || kind === "event") && /private/i.test(text)) kind = "lesson";
       // For clinics and events the block label ("4 / 8") holds the true booked / capacity;
       // reservationCapacity is always 1 there.
       const label = /(\d+)\s*\/\s*(\d+)/.exec(text);
@@ -139,7 +149,10 @@
       const count = group
         ? (label ? Number(label[1]) : null) ?? num(p.clinicLessonPlayerCount) ?? num(p.reservationPlayerCount)
         : num(p.reservationPlayerCount) ?? num(p.clinicLessonPlayerCount);
-      const title = (text.split("\n").map((x) => x.trim()).filter(Boolean)[1] || "").slice(0, 120);
+      // Line 2 of an event block is its title; on a Game Match it is the first player's name.
+      const title = kind === "game_match" ? "Game Match" : (text.split("\n").map((x) => x.trim()).filter(Boolean)[1] || "").slice(0, 120);
+      if (group && capacity === 1) kind = "lesson"; // one-person "clinic" = a private lesson slot
+      else if (group) kind = groupKind(kind, title);
       bookings.push({
         title,
         id: p.reservation_id || `${date}-${p.court_name}-${p.hour_start}`,
@@ -159,7 +172,7 @@
     // One event on two courts shows as two blocks with the same title and time: merge them.
     const merged = [];
     for (const b of bookings) {
-      const twin = (b.kind === "event" || b.kind === "clinic") && b.title
+      const twin = ["event", "clinic", "social", "tournament", "league"].includes(b.kind) && b.title
         ? merged.find((x) => x.kind === b.kind && x.title === b.title && x.start === b.start && x.end === b.end)
         : null;
       if (!twin) { merged.push(b); continue; }
@@ -319,7 +332,8 @@
 
   /* ---------------- Main ---------------- */
   window.yamhubCollect = async function yamhubCollect(opts) {
-    const o = Object.assign({ days: 2, from: null, roster: true, lookbackDays: 90, maxRosterPages: 25, revenue: true }, opts || {});
+    const o = Object.assign({ days: 2, from: null, roster: true, lookbackDays: 90, maxRosterPages: 25, revenue: true, eventLinks: null }, opts || {});
+    if (o.eventLinks) window.__yamhubEventLinks = o.eventLinks;
     if (!/\/manage_bookings/.test(location.pathname)) throw new Error("Open the PlaybyPoint manager calendar first.");
     const facility = (location.pathname.match(/facilities\/([^/]+)/) || [])[1] || "";
     const from = o.from || vancouverToday();
@@ -391,6 +405,8 @@
       window.__yamhubInbox = parts.map((s, i) => ({ path: `${batch}-${i}`, data: { kind: "inbox-part", batch, type: "pbp-snapshot", i, of: parts.length, s, createdAt, producedBy: "cowork" } }));
     }
     window.__yamhubDocs = yamhubDocs(snapshot);
+    const noLink = window.__yamhubDocs["padel/games"].games.filter((g) => g.kind !== "game_match" && !g.joinLink).length;
+    if (noLink) errors.push(`${noLink} event(s) without a join link: pass eventLinks (memory/padel-event-links) or add their slug`);
     await go(`#/calendar/date/${dates[0]}`);
     const summary = `${snapshot.status.toUpperCase()}: ${days.length} day(s), ${days.reduce((n, d) => n + d.bookings.length, 0)} bookings, ${matches.length}/${gmExpected} Game Matches read${roster ? `, ${roster.players.length} recent players` : ""}${revenue && revenue.monthToDate != null ? ", revenue read" : ""}. ${errors.length} issue(s).`;
     status(summary);
@@ -400,11 +416,46 @@
   /* ---------------- Yamhub v2 documents ---------------- */
   // padel/games and padel/roster in the format of docs/app-data.md.
   const SITE = "https://vancouver.padelfvr.ca";
-  function yamhubDocs(snap) {
+  const titleKey = (t) => String(t || "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim();
+  // Event title -> program slug. Takes {title: slug} or the memory text "Title -> slug; Title -> slug".
+  function parseEventLinks(src) {
+    const map = new Map();
+    if (!src) return map;
+    if (typeof src === "object") {
+      for (const [t, slug] of Object.entries(src)) if (slug) map.set(titleKey(t), String(slug).replace(/^.*\/programs\//, ""));
+      return map;
+    }
+    for (const piece of String(src).split(";")) {
+      const i = piece.lastIndexOf("->");
+      if (i < 0) continue;
+      const left = piece.slice(0, i);
+      const title = left.slice(left.lastIndexOf(": ") + 1).trim();
+      const slug = (/^\s*([a-z0-9-]+)/i.exec(piece.slice(i + 2)) || [])[1];
+      if (title && slug && !/\//.test(title)) map.set(titleKey(title), slug);
+    }
+    return map;
+  }
+  function eventSlug(links, title) {
+    const k = titleKey(title);
+    if (!k) return null;
+    if (links.has(k)) return links.get(k);
+    // Calendar titles are sometimes longer or shorter than the program's: take the longest program title inside it.
+    let best = null;
+    for (const [t, slug] of links) if (t.length >= 8 && (k.includes(t) || t.includes(k)) && (!best || t.length > best[0].length)) best = [t, slug];
+    return best ? best[1] : null;
+  }
+  const vancouverHHMM = () =>
+    new Intl.DateTimeFormat("en-GB", { timeZone: "America/Vancouver", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date());
+  function yamhubDocs(snap, eventLinks) {
+    const links = parseEventLinks(eventLinks ?? window.__yamhubEventLinks);
+    const today = vancouverToday();
+    const nowHHMM = vancouverHHMM();
     const games = [];
     for (const d of snap.days) {
       for (const b of d.bookings) {
-        if (!["game_match", "event", "clinic"].includes(b.kind) || b.status === "cancelled") continue;
+        if (!["game_match", "event", "clinic", "social", "tournament", "league"].includes(b.kind) || b.status === "cancelled") continue;
+        // Only what players can still join: nothing that has already started.
+        if (b.date < today || (b.date === today && b.start <= nowHHMM)) continue;
         const m = b.kind === "game_match" ? snap.matches.find((x) => x.id === b.id) : null;
         const capacity = m ? m.capacity : b.capacity;
         const inCount = m ? m.players.length : b.count;
@@ -416,7 +467,9 @@
           players: m ? m.players.map((p) => ({ pbpId: p.pbpId, name: p.name, rating: p.rating })) : [],
           range: m && m.minRating != null ? `${m.minRating}-${m.maxRating ?? 7}` : null,
           price: m && m.pricePerPlayer ? { currency: "CAD", preTax: m.pricePerPlayer, tax: m.taxPerPlayer, total: Math.round((m.pricePerPlayer + (m.taxPerPlayer || 0)) * 100) / 100 } : null,
-          joinLink: b.kind === "game_match" && /^RES/.test(b.id) ? `${SITE}/game_matches/${b.id}` : null,
+          joinLink: b.kind === "game_match"
+            ? (/^RES/.test(b.id) ? `${SITE}/game_matches/${b.id}` : null)
+            : (eventSlug(links, b.title) ? `${SITE}/programs/${eventSlug(links, b.title)}` : null),
         });
       }
     }
@@ -440,6 +493,41 @@
     }
     el.textContent = `YAMHUB PART ${part + 1} OF ${parts}\n` + text.slice(part * size, (part + 1) * size);
     return { part: part + 1, parts, length: text.length };
+  };
+  // Find players in the All Users report by name or email, page by page. The report's own
+  // search box freezes the tab, so this never touches it. Read only. Results: window.__yamhubFound.
+  window.yamhubFindPlayer = async function yamhubFindPlayer(query, opts) {
+    const o = Object.assign({ maxPages: 60 }, opts || {});
+    if (!/\/manage_bookings/.test(location.pathname)) throw new Error("Open the PlaybyPoint manager calendar first.");
+    const words = titleKey(query).split(" ").filter(Boolean);
+    if (!words.length) return "Give a name or email to look for.";
+    const found = [];
+    let page = 1;
+    let total = null;
+    for (; page <= o.maxPages; page++) {
+      status(`Looking for "${query}", page ${page}`);
+      await go(`#/reports/players2?order=last_visit_date_desc&page=${page}`);
+      const st = await waitFor(() => {
+        const el = document.querySelector(".Players2Report");
+        const s = el && upState(el, (x) => x.response && x.response.meta);
+        return s && !s.loading && s.response.meta.page && s.response.meta.page.current === page ? s : null;
+      }, 20000);
+      if (!st) break;
+      total = st.response.meta.page.total;
+      for (const u of st.response.data || []) {
+        const hay = titleKey([u.first_name, u.last_name, u.email, u.username, u.nickname, u.display_name].filter(Boolean).join(" "));
+        if (words.every((w) => hay.includes(w))) {
+          found.push({ pbpId: Number(u.id), name: `${u.first_name || ""} ${u.last_name || ""}`.trim(), lastVisit: u.last_visit_date ? String(u.last_visit_date).slice(0, 10) : null, coach: !!u.teacher });
+        }
+      }
+      if (page >= total) break;
+      await sleep(500);
+    }
+    window.__yamhubFound = found;
+    const read = Math.min(page, total ?? page, o.maxPages);
+    const done = total != null && read >= total;
+    status(`Found ${found.length} for "${query}"`);
+    return `${found.length} match(es) for "${query}" in ${read}${total ? ` of ${total}` : ""} pages${done ? "" : " (not all pages read: raise maxPages)"}: ${found.slice(0, 5).map((f) => `${f.name} #${f.pbpId}`).join(", ")}`;
   };
   window.yamhubHide = () => document.getElementById("yamhub-out")?.remove();
   window.yamhubDocs = yamhubDocs;

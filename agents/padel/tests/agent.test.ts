@@ -61,3 +61,37 @@ test("gate: quiet hours, daily cap, weekly cap, 2-hour gap, same game twice, opt
   assert.match(gate([sent(1, "g", 5, "declined")], settings, false, 1, "g", "fill", NOW).reason!, /Already invited/);
   assert.match(gate([], settings, true, 1, "g", "fill", NOW).reason!, /opted out/);
 });
+
+test("plan: a player already in the game under a second account is not asked", () => {
+  const m = match("dup", [3.2, 3.3], "13:00");
+  m.players.push({ pbpId: 3001, name: "Test Player2", rating: null }); // same name as roster player 2
+  const { plan } = buildPlan(snapshot([m]), state(), NOW);
+  const g = plan.games[0];
+  assert.ok(!g.sendNow.some((c) => c.pbpId === 2), "same full name, other account: skipped");
+  assert.equal(g.excluded["already in this game under another account"], 1);
+  // Linked with sameAs in knowledge, even with a different name.
+  const m2 = match("dup2", [3.2, 3.3], "13:00");
+  m2.players.push({ pbpId: 3002, name: "TP Three", rating: null });
+  const knowledge = { "3": { pbpId: 3, sameAs: [3002], notes: [] } };
+  const r = buildPlan(snapshot([m2]), { ...state(), knowledge }, NOW);
+  assert.ok(!r.plan.games[0].sendNow.some((c) => c.pbpId === 3));
+});
+
+test("plan: a staff member's second account is never asked as a paying player", () => {
+  const knowledge = { "7001": { pbpId: 7001, name: "Test Player5", staff: { value: true, source: "owner" as const, createdAt: NOW.toISOString(), updatedAt: NOW.toISOString(), verified: true }, notes: [] } };
+  const { plan } = buildPlan(snapshot([match("st", [3.2, 3.3], "13:00")]), { ...state(), knowledge }, NOW);
+  assert.ok(!plan.games[0].sendNow.some((c) => c.pbpId === 5));
+});
+
+test("plan: uses the saved roster when the snapshot has none, and keeps the level out of messages", () => {
+  const snap = JSON.parse(snapshot([match("nr", [3.2, 3.3], "13:00")]));
+  const players = snap.roster.players;
+  delete snap.roster;
+  const empty = buildPlan(snap, state(), NOW).plan;
+  assert.equal(empty.rosterSize, 0);
+  assert.equal(empty.games[0].sendNow.length, 0);
+  const { plan } = buildPlan(snap, { ...state(), roster: players }, NOW);
+  assert.equal(plan.rosterSource, "saved padel/roster");
+  assert.ok(plan.games[0].sendNow.length > 0);
+  assert.equal("level" in plan.games[0], false);
+});

@@ -37,24 +37,26 @@ the page as text; read it with get_page_text, part by part. `yamhubHide()` remov
    - Only message players who already have a chat with the club number. No chat → skip.
    - **Stop the run** at any warning, "temporarily banned", CAPTCHA, logout, or messages not delivering. Write a Needs-you item and a handoff to Code. Do nothing else.
 6. **Never** change anything in PlaybyPoint (no bookings, edits, cancellations, refunds, chats). Read only.
-7. **Never** offer discounts, free games or refunds. Don't put the price or the court in a personal invite (Yus doesn't).
+7. **Never** offer discounts, free games or refunds. A personal invite never names a level, rating, price or court (Yus doesn't).
 8. Not sure a WhatsApp chat is the right person? Skip and note it. A wrong-person message is worse than a missed one.
 9. Opening a chat with unread messages marks them read for every staff member. Don't open chats with an unread badge; skip those players this run.
 
 ## How to write the invite
 Follow memory topic "How Yus writes invites". In short: "Hey [Name]! 👋", the game and the time in plain words
-("tonight from 8–9:30 PM", "tomorrow at 11 AM"), the level loosely ("a 4.0+ game", from the plan's `level`;
-never exact ratings), how many are in or how many spots are left, one warm line ("Thought of you"), then
-"Grab the spot here: <joinLink>". 40–80 words, a couple of emojis, signed as Yusif only if he might not have the
-number saved. No price, no court number.
+("tonight from 8–9:30 PM", "tomorrow at 11 AM"), how many are in or how many spots are left, one warm line
+("Thought of you"), then "Grab the spot here: <joinLink>". 40–80 words, a couple of emojis, signed as Yusif only
+if he might not have the number saved. **No level or rating, no price, no court.** The plan's `levelForPicking`
+is only for choosing players.
 
 ## Every run
 1. Read app `memory` (padel, general) and `handoff` to cowork. Act on any new handoff, then mark it `done`.
-2. In the PlaybyPoint manager tab, inject `pbp-collector.js`, then `await yamhubCollect({ days: 2, roster: true, revenue: false })`.
+2. In the PlaybyPoint manager tab, inject `pbp-collector.js`, then
+   `await yamhubCollect({ days: 2, roster: true, revenue: false, eventLinks })`, where `eventLinks` is the `text` of the
+   app doc `memory/padel-event-links` (gives clinics and socials their join link; the collector reports events still without one).
    FAILED → stop and tell Yus. Then write `window.__yamhubDocs["padel/games"]` to the app doc `padel/games`
    (read it out with `yamhubShow`). Write `padel/roster` once a day, not every run.
-3. Inject `yamhub-planner.js`. Load state: `yamhubState({ knowledge, invites, settings })` with `padel/knowledge`.players,
-   the `invites` docs sent in the last 8 days, and `padel/settings`. (Pass invites in batches if it's a lot.) Then `yamhubPlan()`.
+3. Inject `yamhub-planner.js`. Load state: `yamhubState({ knowledge, invites, settings, roster })` with `padel/knowledge`.players,
+   the `invites` docs sent in the last 8 days, `padel/settings`, and `padel/roster` (used when you collected with `roster: false`). (Pass invites in batches if it's a lot.) Then `yamhubPlan()`.
    For each record in `window.__yamhubRegistered`, update its `invites/<id>` doc (the player joined).
 4. Read the plan (`yamhubShow(window.__yamhubPlan)`). If `limits.leftToday` is 0 or it's quiet hours, skip to step 6.
 5. For each game, most urgent first, for each player in `sendNow`: gate → find their chat in the open WhatsApp tab
@@ -69,6 +71,14 @@ number saved. No price, no court number.
 ## First real run
 Before the first real invite: show Yus 3 invites for real open games, send them **only to Yus's own WhatsApp**,
 and wait for his OK. Ask him who the staff are and save them in `padel/knowledge` (`staff: {value: true, source: "owner", ...}`).
+
+## Finding a player's PlaybyPoint id
+Never type in the All Users search box: it freezes the tab. Use `await yamhubFindPlayer("name or email")` (collector),
+which pages the report and returns `{pbpId, name, lastVisit}` matches in `window.__yamhubFound`.
+
+## One person, two accounts
+The planner treats accounts with the same full name as one person (never asked into a game they're already in, staff
+on a second account stay staff). When names differ, link them in `padel/knowledge`: `sameAs: [<other pbpId>]`.
 
 ## Schedule
 Cowork scheduled task, every day at 9:20, 12:20, 15:20, 17:20 and 19:20 Vancouver, Chrome open on the machine.

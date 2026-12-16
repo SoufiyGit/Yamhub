@@ -140,6 +140,8 @@ export interface PlayerKnowledge {
   /** Consent to receive matchmaking invitations. Unknown is not consent for cold outreach. */
   consent?: Fact<"yes" | "no">;
   paused?: Fact<boolean>;
+  /** Other PlaybyPoint accounts of the same person (pbpIds). They are treated as one player. */
+  sameAs?: number[];
   notes: Fact<string>[];
 }
 

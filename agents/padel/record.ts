@@ -11,31 +11,14 @@
  *
  * The state folder is private (home desktop only, never in Git).
  */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { addDraft, setStatus } from "./lib/invitations.ts";
+import { setStatus } from "./lib/invitations.ts";
+import { gate, sentRecord } from "./core.ts";
 import { loadState } from "./plan.ts";
-import type { Invitation, InvitePurpose, InviteStatus } from "./lib/types.ts";
+import type { InvitePurpose, InviteStatus } from "./lib/types.ts";
 
-const vanDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Vancouver" }).format(d);
-const vanHHMM = (d: Date) => new Intl.DateTimeFormat("en-GB", { timeZone: "America/Vancouver", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
-
-export function gate(invites: Invitation[], s: ReturnType<typeof loadState>["settings"], knowledgeConsentNo: boolean, pbpId: number, matchId: string | null, purpose: InvitePurpose, now: Date): { ok: boolean; reason?: string } {
-  const t = vanHHMM(now);
-  if (t < s.quietBefore || t > s.quietAfter) return { ok: false, reason: `Quiet hours (${t} Vancouver; sending allowed ${s.quietBefore}–${s.quietAfter})` };
-  if (knowledgeConsentNo) return { ok: false, reason: "Player opted out of invites" };
-  if (invites.some((i) => i.pbpId === pbpId && i.status === "opted-out")) return { ok: false, reason: "Player opted out of invites" };
-  const today = vanDay(now);
-  const sentToday = invites.filter((i) => i.sentAt && vanDay(new Date(i.sentAt)) === today).length;
-  if (sentToday >= s.dailySendCap) return { ok: false, reason: `Daily cap reached (${s.dailySendCap} messages today)` };
-  const week = invites.filter((i) => i.pbpId === pbpId && i.sentAt && now.getTime() - new Date(i.sentAt).getTime() < 7 * 864e5).length;
-  if (s.invitesPerPlayerPerWeek != null && week >= s.invitesPerPlayerPerWeek) return { ok: false, reason: `Player already got ${week} invites this week (limit ${s.invitesPerPlayerPerWeek})` };
-  const recent = invites.find((i) => i.pbpId === pbpId && i.sentAt && now.getTime() - new Date(i.sentAt).getTime() < 2 * 3600e3);
-  if (recent) return { ok: false, reason: "Player was messaged less than 2 hours ago" };
-  const { duplicate } = addDraft(invites, { pbpId, matchId, purpose, draft: "" }, now);
-  if (duplicate) return { ok: false, reason: `Already invited to this game (${duplicate.status})` };
-  return { ok: true };
-}
+export { gate } from "./core.ts";
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const cmd = process.argv[2];
@@ -66,10 +49,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (cmd === "check") out(g, g.ok ? 0 : 3);
   // sent: log it even if the gate would now refuse (the message already went out), but say so.
   const message = arg("message") ?? "";
-  const { list } = addDraft(state.invites, { pbpId, matchId, purpose, draft: message }, now);
-  const added = list[list.length - 1];
-  const logged = list.length > state.invites.length ? setStatus(list, added.id, "sent", now) : state.invites;
+  const added = sentRecord(state.invites, { pbpId, matchId, purpose, message }, now);
   if (!existsSync(dir)) out({ ok: false, reason: "state folder missing" }, 2);
-  writeFileSync(file, JSON.stringify(logged, null, 1));
+  writeFileSync(file, JSON.stringify([...state.invites, added], null, 1));
   out({ ok: true, id: added.id, warning: g.ok ? undefined : "Logged, but the gate would have refused: " + g.reason });
 }

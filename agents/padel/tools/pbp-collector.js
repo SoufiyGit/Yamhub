@@ -16,7 +16,7 @@
  *   await yamhubCollect({ days: 2, roster: true, revenue: true })
  */
 (function () {
-  const VERSION = "1.0.0";
+  const VERSION = "2.0.0";
   // Background tabs throttle setTimeout to about once a minute, which would
   // stall a refresh. MessageChannel callbacks are not throttled, so waits use them.
   const chan = new MessageChannel();
@@ -126,10 +126,22 @@
         continue;
       }
       const text = el.innerText || "";
-      const kind = kindOf(p, text);
-      const capacity = num(p.reservationCapacity) ?? num(p.clinicLessonCapacity);
-      const count = num(p.reservationPlayerCount) ?? num(p.clinicLessonPlayerCount);
+      let kind = kindOf(p, text);
+      // Coach private-lesson availability shows as "Clinic ... Private Lesson" blocks (capacity 1): not a group event.
+      if (kind === "clinic" && /private lesson/i.test(text)) kind = "lesson";
+      // For clinics and events the block label ("4 / 8") holds the true booked / capacity;
+      // reservationCapacity is always 1 there.
+      const label = /(\d+)\s*\/\s*(\d+)/.exec(text);
+      const group = kind === "clinic" || kind === "event";
+      const capacity = group
+        ? (label ? Number(label[2]) : null) ?? num(p.clinicLessonCapacity) ?? num(p.reservationCapacity)
+        : num(p.reservationCapacity) ?? num(p.clinicLessonCapacity);
+      const count = group
+        ? (label ? Number(label[1]) : null) ?? num(p.clinicLessonPlayerCount) ?? num(p.reservationPlayerCount)
+        : num(p.reservationPlayerCount) ?? num(p.clinicLessonPlayerCount);
+      const title = (text.split("\n").map((x) => x.trim()).filter(Boolean)[1] || "").slice(0, 120);
       bookings.push({
+        title,
         id: p.reservation_id || `${date}-${p.court_name}-${p.hour_start}`,
         kind,
         date,
@@ -144,6 +156,20 @@
         totalPreTax: num(p.reservation_total),
       });
     }
+    // One event on two courts shows as two blocks with the same title and time: merge them.
+    const merged = [];
+    for (const b of bookings) {
+      const twin = (b.kind === "event" || b.kind === "clinic") && b.title
+        ? merged.find((x) => x.kind === b.kind && x.title === b.title && x.start === b.start && x.end === b.end)
+        : null;
+      if (!twin) { merged.push(b); continue; }
+      twin.court = twin.court + " + " + b.court;
+      // The label usually shows the whole event's numbers on each block; only add when they differ.
+      if (b.capacity != null && b.capacity !== twin.capacity) twin.capacity = (twin.capacity ?? 0) + b.capacity;
+      if (b.count != null && b.count !== twin.count) twin.count = (twin.count ?? 0) + b.count;
+    }
+    bookings.length = 0;
+    bookings.push(...merged);
     if (wrongDate && !bookings.length) return { date, status: "failed", bookings: [], error: "Calendar showed a different date" };
     if (!blocks.length) {
       // Empty days are possible but rare; the grid also sometimes fails to render.
@@ -193,7 +219,7 @@
         maxRating: num(r.max_ntrp),
         restricted: !!r.game_match_restricted,
         status: String(r.extended_status || r.status || b.status),
-        pricePerPlayer: std ? Number(std.original_reservation_fare) : null,
+        pricePerPlayer: std && Number(std.original_reservation_fare) > 0 ? Number(std.original_reservation_fare) : null,
         taxPerPlayer: std ? num(std.tax) : null,
         hours: std ? num(std.total_hours) : null,
         activity: (r.activities || []).map((a) => ({ action: String(a.action || "").trim().split(/\s+/)[0].toLowerCase(), time: isoOrRaw(a.time) })),
@@ -364,11 +390,59 @@
       const createdAt = new Date().toISOString();
       window.__yamhubInbox = parts.map((s, i) => ({ path: `${batch}-${i}`, data: { kind: "inbox-part", batch, type: "pbp-snapshot", i, of: parts.length, s, createdAt, producedBy: "cowork" } }));
     }
+    window.__yamhubDocs = yamhubDocs(snapshot);
     await go(`#/calendar/date/${dates[0]}`);
     const summary = `${snapshot.status.toUpperCase()}: ${days.length} day(s), ${days.reduce((n, d) => n + d.bookings.length, 0)} bookings, ${matches.length}/${gmExpected} Game Matches read${roster ? `, ${roster.players.length} recent players` : ""}${revenue && revenue.monthToDate != null ? ", revenue read" : ""}. ${errors.length} issue(s).`;
     status(summary);
     overlay(snapshot, summary);
     return { status: snapshot.status, summary, errors };
   };
+  /* ---------------- Yamhub v2 documents ---------------- */
+  // padel/games and padel/roster in the format of docs/app-data.md.
+  const SITE = "https://vancouver.padelfvr.ca";
+  function yamhubDocs(snap) {
+    const games = [];
+    for (const d of snap.days) {
+      for (const b of d.bookings) {
+        if (!["game_match", "event", "clinic"].includes(b.kind) || b.status === "cancelled") continue;
+        const m = b.kind === "game_match" ? snap.matches.find((x) => x.id === b.id) : null;
+        const capacity = m ? m.capacity : b.capacity;
+        const inCount = m ? m.players.length : b.count;
+        const spotsLeft = capacity != null && inCount != null ? Math.max(0, capacity - inCount) : null;
+        if (spotsLeft === 0) continue;
+        games.push({
+          id: b.id, kind: b.kind, title: b.title || "", date: b.date, start: b.start, end: b.end, court: b.court,
+          capacity, spotsLeft,
+          players: m ? m.players.map((p) => ({ pbpId: p.pbpId, name: p.name, rating: p.rating })) : [],
+          range: m && m.minRating != null ? `${m.minRating}-${m.maxRating ?? 7}` : null,
+          price: m && m.pricePerPlayer ? { currency: "CAD", preTax: m.pricePerPlayer, tax: m.taxPerPlayer, total: Math.round((m.pricePerPlayer + (m.taxPerPlayer || 0)) * 100) / 100 } : null,
+          joinLink: b.kind === "game_match" && /^RES/.test(b.id) ? `${SITE}/game_matches/${b.id}` : null,
+        });
+      }
+    }
+    const now = Date.now();
+    return {
+      "padel/games": { updated: now, source: "cowork", range: snap.range, games },
+      "padel/roster": snap.roster ? { updated: now, lookbackDays: snap.roster.lookbackDays, players: snap.roster.players } : null,
+    };
+  }
+  // Tools that read the page can only return ~1 KB from a script, so this puts a value into the
+  // page as text, where get_page_text can read it whole (up to about 50 KB per part).
+  window.yamhubShow = function yamhubShow(value, part = 0, size = 45000) {
+    const text = typeof value === "string" ? value : JSON.stringify(value);
+    const parts = Math.max(1, Math.ceil(text.length / size));
+    let el = document.getElementById("yamhub-out");
+    if (!el) {
+      el = document.createElement("article");
+      el.id = "yamhub-out";
+      el.style.cssText = "position:fixed;inset:auto 0 0 0;max-height:30vh;overflow:auto;background:#fff;color:#000;font:12px monospace;z-index:2147483647;padding:8px;white-space:pre-wrap;word-break:break-all";
+      document.body.appendChild(el);
+    }
+    el.textContent = `YAMHUB PART ${part + 1} OF ${parts}\n` + text.slice(part * size, (part + 1) * size);
+    return { part: part + 1, parts, length: text.length };
+  };
+  window.yamhubHide = () => document.getElementById("yamhub-out")?.remove();
+  window.yamhubDocs = yamhubDocs;
+
   status("Collector loaded");
 })();

@@ -17,6 +17,7 @@ export type RetrievalStatus = "complete" | "partial" | "failed";
 export interface Booking {
   id: string; // PlaybyPoint reservation id (RES...), or a synthetic id when absent
   kind: BookingKind;
+  title?: string; // block label, e.g. "Late Night FVRcano"
   date: string; // YYYY-MM-DD, Vancouver local
   start: string; // HH:MM, Vancouver local
   end: string; // HH:MM

@@ -101,3 +101,8 @@ Rewrite it whole on each read. Only games/events from today on.
 
 ### `padel/roster`: active players (one document, written by Cowork)
 `{updated: ms, lookbackDays, players: [{pbpId, name, rating, visits, lastVisit, member}]}`. Private to Yus (owner-only db).
+
+### `padel/knowledge`, `padel/settings`, `invites/{id}`: Match Filler state (written by Cowork)
+- `padel/knowledge`: `{players: {"<pbpId>": PlayerKnowledge}}` (staff, availability, consent; type in `agents/padel/lib/types.ts`).
+- `padel/settings`: optional overrides of the limits in `agents/padel/core.ts` (`dailySendCap`, `invitesPerPlayerPerWeek`, `quietBefore`, `quietAfter`, `perSpotEarly`, `perSpotLate`).
+- `invites/{id}`: one doc per message sent, the `Invitation` record returned by `yamhubSent` (pbpId, matchId, purpose, draft = the text sent, status, sentAt, ...).

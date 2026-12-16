@@ -1,0 +1,12 @@
+{
+  "name": "yamhub",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-strip-types --no-warnings --test agents/padel/tests/*.test.ts",
+    "build:planner": "esbuild agents/padel/browser.ts --bundle --format=iife --target=es2020 --outfile=agents/padel/tools/yamhub-planner.js --banner:js=\"/* Yamhub Match Filler planner (built from agents/padel/browser.ts by npm run build:planner). Read-only: sends nothing. */\""
+  },
+  "devDependencies": {
+    "esbuild": "0.25.10"
+  }
+}

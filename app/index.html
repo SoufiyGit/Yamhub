@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Yamhub</title>
-<meta name="claude:search" content="A personal command centre for running two small businesses. A today view with a morning brief, things that need attention and reminders; a day calendar laid out in side-by-side columns like a court booking grid; a searchable notes list, and a memory page of what the assistant has learned about how the user works, which can be edited. Type or speak a note and it is filed as a reminder or a calendar event. Plain black and white with a mint accent.">
+<meta name="claude:search" content="A personal command centre for running two small businesses. A today view with a morning brief, things that need attention and reminders; a day calendar laid out in side-by-side columns like a court booking grid; a page of open sports games and events with spots left, a searchable notes list, and a memory page of what the assistant has learned about how the user works, which can be edited. Type or speak a note and it is filed as a reminder or a calendar event. Plain black and white with a mint accent.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
@@ -110,6 +110,7 @@ dialog label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
   <nav>
     <a href="#today" id="n-today">Today</a>
     <a href="#calendar" id="n-calendar">Calendar</a>
+    <a href="#padel" id="n-padel">Padel</a>
     <a href="#notes" id="n-notes">Notes</a>
     <a href="#memory" id="n-memory">Memory</a>
   </nav>
@@ -165,6 +166,14 @@ dialog label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
     </div>
     <div class="week" id="week"></div>
     <div id="cal"></div>
+  </section>
+
+  <section id="v-padel" hidden>
+    <div class="calbar"><span class="title">Open games and events</span></div>
+    <p class="sub" id="pupd"></p>
+    <ul class="list" id="pgames"><li class="empty">Loading…</li></ul>
+    <h2 style="margin-top:28px">Invites sent today</h2>
+    <ul class="list" id="pinv"><li class="empty">Loading…</li></ul>
   </section>
 
   <section id="v-notes" hidden>
@@ -238,7 +247,7 @@ const tag=a=>`<span class="tag ${area(a)}">${AREAS[area(a)]}</span>`;
 const safeUrl=u=>/^https:\/\//.test(u||'')?u:'';
 const H=48, START=6, END=24;
 
-const S={items:[],events:[],needs:[],memory:[],mq:'',brief:null,day:today(),narea:'all',carea:'auto',q:'',got:{}};
+const S={items:[],events:[],needs:[],memory:[],pgames:null,pinv:[],mq:'',brief:null,day:today(),narea:'all',carea:'auto',q:'',got:{}};
 let db=null,sample=null,view='today',pending=false;
 
 /* toast with undo */
@@ -248,15 +257,15 @@ $('#tundo').addEventListener('click',async()=>{const f=undoFn;undoFn=null;$('#to
 function warn(m){const w=$('#warn');w.textContent=m;w.style.display=m?'block':'none'}
 
 /* routing */
-function route(){const h=location.hash.slice(1);view=['today','calendar','notes','memory'].includes(h)?h:'today';
-  for(const v of['today','calendar','notes','memory']){$('#v-'+v).hidden=v!==view;const a=$('#n-'+v);v===view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')}
+function route(){const h=location.hash.slice(1);view=['today','calendar','padel','notes','memory'].includes(h)?h:'today';
+  for(const v of['today','calendar','padel','notes','memory']){$('#v-'+v).hidden=v!==view;const a=$('#n-'+v);v===view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')}
   render()}
 addEventListener('hashchange',route);
 
 function render(){
   if(document.activeElement&&document.activeElement.closest('[data-live]')){pending=true;return}
   pending=false;
-  if(view==='today')renderToday();else if(view==='calendar')renderCal();else if(view==='memory')renderMemory();else renderNotes();
+  if(view==='today')renderToday();else if(view==='calendar')renderCal();else if(view==='memory')renderMemory();else if(view==='padel')renderPadel();else renderNotes();
 }
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pending)render()},0));
 
@@ -460,6 +469,23 @@ $('#notes').addEventListener('click',async e=>{
   try{await db.doc('items/'+id).delete();toast('Note deleted',()=>db.doc('items/'+id).set(old))}catch(x){warn('Could not delete: '+x.message)}
 });
 
+/* ---------- padel ---------- */
+const KIND={game_match:'Game Match',event:'Event',clinic:'Clinic',social:'Social',tournament:'Tournament',league:'League'};
+function renderPadel(){
+  const g=S.pgames;
+  if(!S.got.pgames){$('#pgames').innerHTML='<li class="empty">Loading…</li>';return}
+  if(!g||!Array.isArray(g.games)){$('#pupd').textContent='';$('#pgames').innerHTML='<li class="empty">Nothing read from PlaybyPoint yet. Cowork fills this in each time it checks PlaybyPoint.</li>'}
+  else{
+    const age=g.updated?Math.round((Date.now()-g.updated)/60000):null;
+    $('#pupd').textContent=age==null?'':`Read from PlaybyPoint ${age<60?age+' min':Math.round(age/60)+' h'} ago${g.source?' by '+g.source:''}.${age>360?' This may be out of date.':''}`;
+    const t=today(),list=g.games.filter(x=>isDate(x.date)&&x.date>=t).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start));
+    $('#pgames').innerHTML=list.length?list.map(x=>{const u=safeUrl(x.joinLink),pl=Array.isArray(x.players)?x.players:[];
+      return `<li><span class="when" style="width:6.4em">${x.date===t?'Today':x.date===addDays(t,1)?'Tomorrow':esc(fmtDay(x.date))}<br>${fmtTime(x.start)}</span><div class="grow"><div><b>${esc(x.title||KIND[x.kind]||x.kind)}</b>${x.title&&KIND[x.kind]?` <span class="sub">· ${KIND[x.kind]}</span>`:''}</div><div class="sub">${esc(x.court||'')}${x.range?' · '+esc(x.range):''}${pl.length?' · in: '+pl.map(p=>esc(String(p.name||'').split(' ')[0])+(p.rating!=null?' '+esc(p.rating):'')).join(', '):''}</div>${u?`<a class="sub" href="${esc(u)}">Join link</a>`:''}</div><span class="tag padel">${x.spotsLeft!=null?esc(x.spotsLeft)+' left':'?'}</span></li>`}).join(''):'<li class="empty">No open games or events from today on.</li>';
+  }
+  const t=today(),inv=S.pinv.filter(i=>i.sentAt&&ymd(new Date(i.sentAt))===t).sort((a,b)=>String(b.sentAt).localeCompare(String(a.sentAt)));
+  $('#pinv').innerHTML=!S.got.pinv?'<li class="empty">Loading…</li>':inv.length?inv.map(i=>`<li><span class="when" style="width:4.6em">${new Date(i.sentAt).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}</span><span class="grow">${esc(String(i.draft||'').slice(0,140))}</span><span class="when">${esc(i.status||'')}</span></li>`).join(''):'<li class="empty">No invites sent today.</li>';
+}
+
 /* ---------- memory ---------- */
 const MAREAS={...AREAS,general:'General'};
 $('#mq').addEventListener('input',e=>{S.mq=e.target.value.toLowerCase();renderMemory()});
@@ -486,12 +512,14 @@ setInterval(()=>{if(view==='today')render()},5*60*1000);
 const lt=setTimeout(()=>{if(!(S.got.items&&S.got.events))warn("Can't reach your saved data yet. It will appear when the connection comes back.")},10000);
 (async()=>{
   db=await claude.use('db');
-  if(!db){clearTimeout(lt);warn('Your saved data is not available in this view. Open Yamhub from claude.ai while signed in.');S.got={items:1,events:1,needs:1,memory:1};render();return}
+  if(!db){clearTimeout(lt);warn('Your saved data is not available in this view. Open Yamhub from claude.ai while signed in.');S.got={items:1,events:1,needs:1,memory:1,pgames:1,pinv:1};render();return}
   const got=k=>snap=>{if(!snap.metadata.fromCache){S.got[k]=1;if(S.got.items&&S.got.events){clearTimeout(lt);if($('#warn').textContent.startsWith("Can't reach"))warn('')}}else S.got[k]=S.got[k]||(snap.size>0?1:0);};
   const fail=k=>e=>{S.got[k]=1;warn('Could not load '+k+': '+e.message);render()};
   db.collection('items').onSnapshot(s=>{S.items=s.docs.map(d=>({...d.data(),id:d.id}));got('items')(s);render()},fail('notes'));
   db.collection('events').where('date','>=',addDays(today(),-60)).onSnapshot(s=>{S.events=s.docs.map(d=>({...d.data(),id:d.id})).filter(e=>isDate(e.date));got('events')(s);render()},fail('calendar'));
   db.collection('needs').where('status','==','open').onSnapshot(s=>{S.needs=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));got('needs')(s);render()},fail('needs'));
+  db.doc('padel/games').onSnapshot(s=>{S.pgames=s.exists?s.data():null;if(!s.metadata.fromCache)S.got.pgames=1;render()},()=>{S.got.pgames=1;render()});
+  db.collection('invites').where('sentAt','>=',new Date(Date.now()-2*864e5).toISOString()).onSnapshot(s=>{S.pinv=s.docs.map(d=>({...d.data(),id:d.id}));got('pinv')(s);render()},fail('invites'));
   db.collection('memory').onSnapshot(s=>{S.memory=s.docs.map(d=>({...d.data(),id:d.id}));got('memory')(s);render()},fail('memory'));
   db.doc('briefs/'+today()).onSnapshot(s=>{S.brief=s.exists?s.data():null;render()},()=>{});
 })();

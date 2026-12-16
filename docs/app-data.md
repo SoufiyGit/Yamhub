@@ -78,6 +78,29 @@ things, how a system works). Update an existing entry instead of adding a near-d
 Facts about individual players or parents (availability, contact names, ratings) do **not** go here:
 PADEL player facts go in the private `~/Yamhub-private/padel/knowledge.json` on the desktop.
 
+## `plans/{id}`: CFC session plans
+Shown on the app's CFC tab; drafted there with "Draft plan" or written by an agent (`agents/cfc/AGENT.md`).
+Id from agents: `<date>-<groupKey>`.
+| Field | Type | Notes |
+|---|---|---|
+| area | `cfc` | |
+| date, start | date / time | The session |
+| group | string | Display label, e.g. "Wednesday 5pm · Ages 6-8" |
+| groupKey | string | `key` from `cfc/groups` |
+| ages | string | |
+| theme | string | The focus |
+| blocks | `{kind: "warmup"\|"drill"\|"game", name, minutes, setup, how, coaching[], progressions[]}`[] | Add up to 60; last is a 25-min game |
+| equipment | string[] | |
+| helper | string | What the helper does |
+| status | `draft`, `ready`, `used` | |
+| feedback | string | Yus's notes after the session; drafts learn from it |
+| source | string | `app`, an agent name, or `Sports Session Planner` |
+| created, feedbackAt | ms | |
+
+## `cfc/groups`: this term's classes (one document)
+`{updated: ms, source, groups: [{key, day: "Wednesday", start: "17:00", end, name: "Development"|"", ages, place, max}]}`.
+From the CRM's Classes page. No kids' names.
+
 ## Code ⇄ Cowork channel
 **Cowork** (Claude desktop app on Yus's laptop or desktop, with Claude in Chrome) operates: it reads PlaybyPoint,
 WhatsApp and Sports Session Planner and sends messages. **Code** (Claude Code) builds the code, rules and app.

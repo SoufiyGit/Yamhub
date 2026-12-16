@@ -5,8 +5,10 @@
  * by Claude in Chrome (Cowork-assisted refresh) or pasted by the owner.
  * It only opens manager pages the owner can already see (calendar days, Game
  * Match detail pages, the All Users report, Data Hub) and reads what those
- * pages have already loaded. It never clicks a button, saves, books, cancels,
- * messages or exports, makes no requests of its own, and touches no
+ * pages have already loaded. For play history it also sends read-only GETs to
+ * two report APIs the manager pages use themselves (booking_details and
+ * payments_detailed_report), with the page's own session. It never clicks a
+ * button, saves, books, cancels, messages or exports, and touches no
  * credentials or cookies.
  *
  * Output: a dated JSON snapshot, shown in an overlay with a Copy button, to be
@@ -15,10 +17,13 @@
  * Usage (in the PlaybyPoint tab's console or via Claude in Chrome):
  *   await yamhubCollect({ days: 2, roster: true, revenue: true, eventLinks })
  *     eventLinks: the app's memory/padel-event-links text, or {title: slug}; gives events their join link.
+ *   await yamhubCollect({ days: 2, roster: true, history: true, revenue: false, eventLinks })
+ *     history: also reads the last 90 days of bookings and event payments, so padel/roster gets each
+ *     player's usual days and times, event history and upcoming bookings (for the app's invite list).
  *   await yamhubFindPlayer("name or email")   find a player in the All Users report without its search box
  */
 (function () {
-  const VERSION = "2.1.0";
+  const VERSION = "2.2.0";
   // Background tabs throttle setTimeout to about once a minute, which would
   // stall a refresh. MessageChannel callbacks are not throttled, so waits use them.
   const chan = new MessageChannel();
@@ -275,12 +280,121 @@
           lastVisitType: u.last_visit_category || null,
           member: /^member$/i.test(String(u.association || "")),
           coach: !!u.teacher,
+          phone: waPhone(u.phone_number),
         });
       }
       if (older || page >= pagesTotal) break;
       await sleep(600);
     }
     return { status: "complete", pagesRead: Math.min(page, maxPages), pagesTotal, players };
+  }
+
+
+  /* ---------------- Play history (report APIs, read only) ---------------- */
+  // Phone number as wa.me wants it: digits with country code. 10 digits = North America.
+  function waPhone(raw) {
+    const d = String(raw || "").replace(/\D/g, "");
+    if (d.length === 10) return "1" + d;
+    if (d.length === 11 && d[0] === "1") return d;
+    if (d.length >= 11 && d.length <= 15) return d;
+    return null;
+  }
+  // Opens a report page and takes the API address it calls (with its facility_id), so requests match the page's own.
+  async function reportApi(page, api) {
+    await go(`#/reports/${page}`);
+    const e = await waitFor(() => performance.getEntriesByType("resource").filter((x) => x.name.includes(`/api/reports/${api}`)).pop(), 20000);
+    return e ? new URL(e.name) : null;
+  }
+  async function getPages(url, key, maxPages) {
+    const rows = [];
+    for (let page = 1; page <= maxPages; page++) {
+      url.searchParams.set("page", String(page));
+      const r = await fetch(url.toString(), { credentials: "include", headers: { Accept: "application/json" } });
+      if (!r.ok) throw new Error(`${key} page ${page}: HTTP ${r.status}`);
+      const j = await r.json();
+      rows.push(...(j[key] || []));
+      status(`Reading ${key} ${page}/${j.meta && j.meta.page ? j.meta.page.total : "?"}`);
+      if (!j.meta || !j.meta.page || page >= j.meta.page.total) break;
+      await sleep(250);
+    }
+    return rows;
+  }
+  const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const blockOf = (min) => (min < 720 ? "morning" : min < 1020 ? "afternoon" : min < 1260 ? "evening" : "late");
+  const dowOf = (date) => DOW[new Date(date + "T12:00:00Z").getUTCDay()];
+  const eventTitle = (sub) => String(sub || "").replace(/\s+-\s+[A-Z][a-z]{2} \d{1,2} \d{4}\s*$/, "").replace(/\s+-\s*$/, "").replace(/\s+/g, " ").trim();
+  const MON = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
+  function eventDate(sub, fallback) {
+    const m = /([A-Z][a-z]{2}) (\d{1,2}) (\d{4})\s*$/.exec(String(sub || ""));
+    return m && MON[m[1]] ? `${m[3]}-${pad(MON[m[1]])}-${pad(Number(m[2]))}` : fallback;
+  }
+  // Per player: how often they play each weekday/time block, what kinds of things they book,
+  // which events they came to, and what they are already booked on in the next days.
+  async function readHistory(lookbackDays, players) {
+    const today = vancouverToday();
+    const from = addDays(today, -lookbackDays), to = addDays(today, 7);
+    const errors = [];
+    const byId = new Map();
+    const get = (id) => {
+      if (!byId.has(id)) byId.set(id, { n: 0, slots: {}, kinds: {}, events: {}, upcoming: [] });
+      return byId.get(id);
+    };
+    let bookings = [], payments = [];
+    try {
+      const u = await reportApi("booking_details", "booking_details");
+      if (!u) throw new Error("Booking details report did not load");
+      u.searchParams.set("from", from); u.searchParams.set("to", to); u.searchParams.set("date_filtered_by", "reservation_date");
+      bookings = await getPages(u, "booking_details", 120);
+    } catch (e) { errors.push("History (bookings): " + e.message); }
+    try {
+      const u = await reportApi("transactions_detailed", "payments_detailed_report");
+      if (!u) throw new Error("Payments report did not load");
+      u.searchParams.set("from", from); u.searchParams.set("to", today); u.searchParams.set("category", "event");
+      payments = await getPages(u, "payments", 60);
+    } catch (e) { errors.push("History (events): " + e.message); }
+    for (const b of bookings) {
+      if (/cancel/i.test(String(b.status || ""))) continue;
+      const date = String(b.reservation_date || "").slice(0, 10);
+      if (!date) continue;
+      const start = Number(b.hour_start) / 60, end = Number(b.hour_end) / 60;
+      const kind = String(b.category || "reservation");
+      for (let i = 1; i <= 6; i++) {
+        const id = Number(b[`player_id_${i}`]);
+        if (!id) continue;
+        const h = get(id);
+        if (date >= today) { h.upcoming.push(`${date} ${hhmm(start * 60)}-${hhmm(end * 60)}`); continue; }
+        h.n++;
+        const slot = `${dowOf(date)} ${blockOf(start)}`;
+        h.slots[slot] = (h.slots[slot] || 0) + 1;
+        h.kinds[kind] = (h.kinds[kind] || 0) + 1;
+      }
+    }
+    // Event payments carry the payer's name only: match it to the roster by full name.
+    const byName = new Map();
+    for (const p of players) {
+      const k = titleKey(p.name);
+      byName.set(k, byName.has(k) ? null : p.pbpId); // same name twice: ambiguous, skip
+    }
+    let unmatched = 0;
+    for (const p of payments) {
+      if (/refund|revers/i.test(String(p.status || "")) || p.reversed_at) continue;
+      const id = byName.get(titleKey(p.user_name));
+      if (!id) { unmatched++; continue; }
+      const title = eventTitle(p.subcategory);
+      if (!title) continue;
+      const h = get(id);
+      h.kinds.event = (h.kinds.event || 0) + 1;
+      h.events[title] = (h.events[title] || 0) + 1;
+      const d = eventDate(p.subcategory, String(p.captured_at || p.created_at || "").slice(0, 10));
+      if (d >= today) h.upcoming.push(`${d} event ${title}`);
+    }
+    const top = (o, n) => Object.fromEntries(Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n));
+    for (const p of players) {
+      const h = byId.get(p.pbpId);
+      p.habit = h ? { n: h.n, slots: top(h.slots, 6), kinds: h.kinds, events: top(h.events, 5) } : { n: 0, slots: {}, kinds: {}, events: {} };
+      p.upcoming = h ? h.upcoming.slice(0, 10) : [];
+    }
+    return { status: errors.length ? "partial" : "complete", from, to, bookings: bookings.length, eventPayments: payments.length, unmatchedEventPayments: unmatched, errors };
   }
 
   /* ---------------- Revenue (Data Hub) ---------------- */
@@ -332,7 +446,7 @@
 
   /* ---------------- Main ---------------- */
   window.yamhubCollect = async function yamhubCollect(opts) {
-    const o = Object.assign({ days: 2, from: null, roster: true, lookbackDays: 90, maxRosterPages: 25, revenue: true, eventLinks: null }, opts || {});
+    const o = Object.assign({ days: 2, from: null, roster: true, history: false, lookbackDays: 90, maxRosterPages: 25, revenue: true, eventLinks: null }, opts || {});
     if (o.eventLinks) window.__yamhubEventLinks = o.eventLinks;
     if (!/\/manage_bookings/.test(location.pathname)) throw new Error("Open the PlaybyPoint manager calendar first.");
     const facility = (location.pathname.match(/facilities\/([^/]+)/) || [])[1] || "";
@@ -366,6 +480,11 @@
       const r = await readRoster(o.lookbackDays, o.maxRosterPages);
       if (r.error) errors.push(r.error);
       roster = { retrievedAt: new Date().toISOString(), status: r.status, pagesRead: r.pagesRead, pagesTotal: r.pagesTotal, lookbackDays: o.lookbackDays, players: r.players };
+      if (o.history) {
+        const h = await readHistory(o.lookbackDays, r.players);
+        errors.push(...h.errors);
+        roster.history = { from: h.from, to: h.to, bookings: h.bookings, eventPayments: h.eventPayments, unmatchedEventPayments: h.unmatchedEventPayments, status: h.status };
+      }
     }
     let revenue;
     if (o.revenue) {
@@ -476,7 +595,7 @@
     const now = Date.now();
     return {
       "padel/games": { updated: now, source: "cowork", range: snap.range, games },
-      "padel/roster": snap.roster ? { updated: now, lookbackDays: snap.roster.lookbackDays, players: snap.roster.players } : null,
+      "padel/roster": snap.roster ? { updated: now, lookbackDays: snap.roster.lookbackDays, history: snap.roster.history || null, players: snap.roster.players } : null,
     };
   }
   // Tools that read the page can only return ~1 KB from a script, so this puts a value into the

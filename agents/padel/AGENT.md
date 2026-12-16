@@ -51,8 +51,11 @@ is only for choosing players.
 ## Every run
 1. Read app `memory` (padel, general) and `handoff` to cowork. Act on any new handoff, then mark it `done`.
 2. In the PlaybyPoint manager tab, inject `pbp-collector.js`, then
-   `await yamhubCollect({ days: 2, roster: true, revenue: false, eventLinks })`, where `eventLinks` is the `text` of the
-   app doc `memory/padel-event-links` (gives clinics and socials their join link; the collector reports events still without one).
+   `await yamhubCollect({ days: 2, roster: true, history: true, revenue: false, eventLinks, knowledge })`, where `eventLinks` is the `text` of the
+   app doc `memory/padel-event-links` (gives clinics and socials their join link; the collector reports events still without one)
+   and `knowledge` is the app doc `padel/knowledge` (its staff never go on an invite list). `history: true` reads 90 days of
+   bookings and event payments (read-only report APIs), so every game in `padel/games` gets an `invite` list: the ~10 best
+   players to ask, with why and their phone number. That is what Yus sees when he taps a game on the app's Padel page.
    FAILED → stop and tell Yus. Then write `window.__yamhubDocs["padel/games"]` to the app doc `padel/games`
    (read it out with `yamhubShow`). Write `padel/roster` once a day, not every run.
 3. Inject `yamhub-planner.js`. Load state: `yamhubState({ knowledge, invites, settings, roster })` with `padel/knowledge`.players,
@@ -79,6 +82,13 @@ which pages the report and returns `{pbpId, name, lastVisit}` matches in `window
 ## One person, two accounts
 The planner treats accounts with the same full name as one person (never asked into a game they're already in, staff
 on a second account stay staff). When names differ, link them in `padel/knowledge`: `sameAs: [<other pbpId>]`.
+
+## The app's invite list (decided by Yus, 2026-12-16)
+Yus taps a game on the Padel page, sees the ranked players with a drafted invite each, and taps **Invite on WhatsApp**:
+a wa.me link opens WhatsApp with the text typed in and **Yus presses Send himself**. The app logs an `invites/<id>` doc
+(`status: "opened"`, `via: "wa.me"`) so nobody is asked twice; the planner's limits still apply. Keep `padel/games` small
+(top 10 per game, only the fields in docs/app-data.md): page output is copied out through get_page_text, so check the
+copy with a hash (the page's `h=(h*31+c)|0` over the JSON string) before writing it.
 
 ## Schedule
 Cowork scheduled task, every day at 9:20, 12:20, 15:20, 17:20 and 19:20 Vancouver, Chrome open on the machine.

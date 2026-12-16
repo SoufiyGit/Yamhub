@@ -133,6 +133,8 @@ and marks them `done`.
 
 ### `padel/games`: latest PlaybyPoint read (one document, written by Cowork)
 `{updated: ms, source: "cowork", range: {from, to}, games: [{id, kind: "game_match"|"event"|"clinic"|"social"|"tournament"|"league", title, date, start, end, court, capacity, players: [{name, rating}], spotsLeft, range, price, joinLink}]}`
+With `history: true` each game also has `invite: [{pbpId, name, phone, visits, ago, came, why}]`, best first: phone is
+digits with country code for wa.me, `ago` days since last visit, `came` times at this event, `why` a short reason line.
 Rewrite it whole on each read. Only games/events that haven't started. Game Matches have title "Game Match"; private-lesson
 slots are left out; event `joinLink` comes from `memory/padel-event-links` (null when the title has no known slug).
 
@@ -143,3 +145,5 @@ slots are left out; event `joinLink` comes from `memory/padel-event-links` (null
 - `padel/knowledge`: `{players: {"<pbpId>": PlayerKnowledge}}` (staff, availability, consent, `sameAs` for a second account; type in `agents/padel/lib/types.ts`).
 - `padel/settings`: optional overrides of the limits in `agents/padel/core.ts` (`dailySendCap`, `invitesPerPlayerPerWeek`, `quietBefore`, `quietAfter`, `perSpotEarly`, `perSpotLate`).
 - `invites/{id}`: one doc per message sent, the `Invitation` record returned by `yamhubSent` (pbpId, matchId, purpose, draft = the text sent, status, sentAt, ...).
+  The app's Invite button writes `{pbpId, name, matchId, purpose, draft, status: "opened", via: "wa.me", sentAt, createdBy: "Yamhub app"}`
+  when Yus opens WhatsApp with a drafted invite (he presses Send himself; Undo deletes it).

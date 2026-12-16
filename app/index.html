@@ -298,7 +298,7 @@ const tag=a=>`<span class="tag ${area(a)}">${AREAS[area(a)]}</span>`;
 const safeUrl=u=>/^https:\/\//.test(u||'')?u:'';
 const H=48, START=6, END=24;
 
-const S={items:[],events:[],needs:[],memory:[],pgames:null,pinv:[],proster:null,pknow:null,popen:null,pmore:{},pvar:{},pedit:{},plans:[],cgroups:null,gyms:[],philo:null,mq:'',brief:null,day:today(),narea:'all',carea:'auto',q:'',got:{}};
+const S={items:[],events:[],needs:[],memory:[],pgames:null,pinv:[],pknow:null,popen:null,pmore:{},pvar:{},pedit:{},plans:[],cgroups:null,gyms:[],philo:null,mq:'',brief:null,day:today(),narea:'all',carea:'auto',q:'',got:{}};
 let db=null,sample=null,view='today',pending=false;
 
 /* toast with undo */
@@ -524,77 +524,33 @@ $('#notes').addEventListener('click',async e=>{
 const KIND={game_match:'Game Match',event:'Event',clinic:'Clinic',social:'Social',tournament:'Tournament',league:'League'};
 const DOWS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const pkey=s=>String(s||'').toLowerCase().replace(/\(.*?\)/g,' ').replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim();
-const blockOf=m=>m<720?'morning':m<1020?'afternoon':m<1260?'evening':'late';
-const BLOCKW={morning:'mornings',afternoon:'afternoons',evening:'evenings',late:'late nights'};
 const dowOf=d=>parse(d).getDay();
-const daysAgo=d=>isDate(d)?Math.round((parse(today())-parse(d))/864e5):null;
 const waFmt=p=>p.length===11&&p[0]==='1'?`+1 ${p.slice(1,4)} ${p.slice(4,7)} ${p.slice(7)}`:'+'+p;
 function hashN(s){let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))|0;return Math.abs(h)}
-/* Level band for picking only (never written in an invite). */
-function bandOf(g){
-  if(g.kind==='game_match'){
-    const rs=(g.players||[]).filter(p=>p.rating!=null&&!isStaffP(p)).map(p=>Number(p.rating));
-    if(rs.length)return{lo:Math.max(...rs)-0.5,hi:Math.min(...rs)+0.5,hard:true};
-    const m=/^([\d.]+)-([\d.]+)$/.exec(g.range||'');return m?{lo:+m[1],hi:+m[2],hard:true}:null}
-  const t=String(g.title||'').toLowerCase();
-  if(/beginner/.test(t)&&/intermediate/.test(t))return{lo:1,hi:3.6};
-  if(/beginner/.test(t))return{lo:1,hi:3.1};
-  if(/low intermediate/.test(t))return{lo:2.5,hi:3.6};
-  if(/intermediate/.test(t))return{lo:2.8,hi:4.3};
-  if(/advanced|gold|pro\b|open\s*4|4\.5/.test(t))return{lo:4,hi:7};
-  return null}
 function staffSet(){const K=S.pknow?.players||{},ids=new Set(),names=new Set();
   for(const[id,k]of Object.entries(K))if(k?.staff?.value===true){ids.add(Number(id));names.add(pkey(k.name));for(const x of k.sameAs||[])ids.add(Number(x))}
   return{ids,names}}
-let STAFF={ids:new Set(),names:new Set()};
-const isStaffP=p=>STAFF.ids.has(Number(p.pbpId))||STAFF.names.has(pkey(p.name));
-function overlaps(up,g){const s=mins(g.start),e=isTime(g.end)?mins(g.end):s+90;
-  return(up||[]).some(u=>{if(!u.startsWith(g.date))return false;const m=/ (\d\d:\d\d)-(\d\d:\d\d)$/.exec(u);
-    if(m)return mins(m[1])<e&&mins(m[2])>s;const t=u.slice(17);return g.kind!=='game_match'&&pkey(g.title).includes(pkey(t).slice(0,18))})}
-function eventHits(p,g){const ev=p.habit?.events||{},k=pkey(g.title);let n=0;for(const[t,c]of Object.entries(ev)){const tk=pkey(t);if(tk&&(k.includes(tk)||tk.includes(k)))n+=c}return n}
-/* Ranked people to invite to one open game or event. */
+/* People to invite: ranked by Cowork from PlaybyPoint history (padel/games invite lists); filtered live here. */
 function candidates(g){
-  STAFF=staffSet();
-  const R=S.proster?.players||[],now=Date.now(),inv=S.pinv,K=S.pknow?.players||{};
-  const inIds=new Set((g.players||[]).map(p=>Number(p.pbpId))),inNames=new Set((g.players||[]).map(p=>pkey(p.name)));
-  const band=bandOf(g),dow=dowOf(g.date),blk=blockOf(mins(g.start)),slot=DOWS[dow].slice(0,3)+' '+blk;
-  const out=[],skipped={noPhone:0,asked:0,busy:0,level:0};
-  for(const p of R){
-    if(!p||!p.pbpId||p.coach||isStaffP(p)||inIds.has(Number(p.pbpId))||inNames.has(pkey(p.name)))continue;
-    if(K[p.pbpId]?.consent?.value===false)continue;
-    const mine=inv.filter(i=>Number(i.pbpId)===Number(p.pbpId));
+  const st=staffSet(),now=Date.now(),K=S.pknow?.players||{},out=[],skipped={asked:0};
+  for(const c of Array.isArray(g.invite)?g.invite:[]){
+    if(!c||!c.phone||st.ids.has(Number(c.pbpId))||st.names.has(pkey(c.name))||K[c.pbpId]?.consent?.value===false)continue;
+    const mine=S.pinv.filter(i=>Number(i.pbpId)===Number(c.pbpId));
     if(mine.some(i=>i.status==='opted-out'))continue;
-    if(mine.some(i=>i.matchId===g.id)){skipped.asked++;continue}
     const week=mine.filter(i=>i.sentAt&&now-new Date(i.sentAt)<7*864e5).length;
-    if(week>=3||mine.some(i=>i.sentAt&&now-new Date(i.sentAt)<2*36e5)){skipped.asked++;continue}
-    if(overlaps(p.upcoming,g)){skipped.busy++;continue}
-    const r=p.rating!=null?Number(p.rating):null;let score=0;const why=[];
-    if(band){if(r==null){if(band.hard){skipped.level++;continue}}
-      else if(r<band.lo-1e-6||r>band.hi+1e-6){if(band.hard){skipped.level++;continue}score-=25}
-      else score+=8-8*Math.abs(r-(band.lo+band.hi)/2)}
-    const h=p.habit||{},sl=h.slots||{},atSlot=sl[slot]||0,sameBlock=Object.entries(sl).filter(([k])=>k.endsWith(' '+blk)).reduce((a,[,c])=>a+c,0);
-    score+=Math.min(atSlot*9,45)+Math.min(sameBlock*2,16);
-    if(atSlot>=2)why.push(`Usually plays ${DOWS[dow]} ${BLOCKW[blk]} (${atSlot}×)`);else if(sameBlock>=3)why.push(`Often plays ${BLOCKW[blk]}`);
-    const kinds=h.kinds||{};
-    if(g.kind==='game_match'){const gm=kinds.game_match||0;score+=Math.min(gm*2,20);if(gm>=3)why.push(`${gm} Game Matches`)}
-    else{const eh=eventHits(p,g),ev=kinds.event||0;score+=Math.min(eh*15,45)+Math.min(ev*3,15);
-      if(eh)why.push(`Came to ${eh===1?'this event before':`this event ${eh}×`}`);else if(ev>=2)why.push(`Comes to events (${ev}×)`)}
-    const ago=daysAgo(p.lastVisit);if(ago!=null){score+=ago<=7?15:ago<=14?10:ago<=30?5:0;why.push(ago===0?'Played today':ago===1?'Played yesterday':`Last played ${ago} days ago`)}
-    score+=Math.min((p.visits||0)/3,10)-week*8;
-    if(!p.phone){skipped.noPhone++;continue}
-    out.push({p,score,why,eh:g.kind==='game_match'?0:eventHits(p,g),week})}
-  out.sort((a,b)=>b.score-a.score);
+    if(mine.some(i=>i.matchId===g.id)||week>=3||mine.some(i=>i.sentAt&&now-new Date(i.sentAt)<2*36e5)){skipped.asked++;continue}
+    out.push({p:c,why:c.why?[c.why]:[],eh:c.came||0,week})}
   return{list:out,skipped}}
 /* Invite text in Yus's voice. Never a level, rating, price or court. */
 function tRange(a,b){const f=t=>{let[h,m]=t.split(':').map(Number);return{h:h%12||12,m,ap:h>=12?'PM':'AM'}};const x=f(a);
-  const s=o=>o.h+(o.m?':'+pad(o.m):'');if(!isTime(b))return s(x)+' '+x.ap;const y=f(b);return x.ap===y.ap?`${s(x)}–${s(y)} ${y.ap}`:`${s(x)} ${x.ap}–${s(y)} ${y.ap}`}
+  const s=o=>o.h+(o.m?':'+pad(o.m):'');if(!isTime(b))return s(x)+' '+x.ap;if(b==='23:59'||b==='00:00')return`${s(x)} ${x.ap}–midnight`;const y=f(b);return x.ap===y.ap?`${s(x)}–${s(y)} ${y.ap}`:`${s(x)} ${x.ap}–${s(y)} ${y.ap}`}
 function whenOf(g){const t=today(),r=tRange(g.start,g.end),eve=mins(g.start)>=17*60;
   if(g.date===t)return eve?`tonight from ${r}`:`today from ${r}`;
   if(g.date===addDays(t,1))return`tomorrow (${DOWS[dowOf(g.date)]}) from ${r}`;
   return`this ${DOWS[dowOf(g.date)]} from ${r}`}
 function draftFor(g,c,variant){
-  const p=c.p,n=String(p.name||'').split(' ')[0]||'there',hi=(p.visits||0)<4?`Hey ${n}, it's Yusif from Padel FVR 👋`:`Hey ${n}! 👋`;
-  const w=whenOf(g),L=safeUrl(g.joinLink),k=g.spotsLeft,ago=daysAgo(p.lastVisit);
+  const p=c.p,n0=String(p.name||'').trim().split(/\s+/)[0]||'there',n=n0[0].toUpperCase()+(n0===n0.toUpperCase()?n0.slice(1).toLowerCase():n0.slice(1)),hi=(p.visits||0)<4?`Hey ${n}, it's Yusif from Padel FVR 👋`:`Hey ${n}! 👋`;
+  const w=whenOf(g),L=safeUrl(g.joinLink),k=g.spotsLeft,ago=p.ago;
   const why=c.eh?' since you came out to the last one':ago!=null&&ago<=14?" since you've been playing with us lately":'';
   if(g.kind==='game_match'){
     const inN=(g.players||[]).length,sp=k===1?'just 1 spot left':`still ${k} spots open`;
@@ -604,7 +560,7 @@ function draftFor(g,c,variant){
       `${hi} We've got a Game Match ${w}${inN?`, ${inN} player${inN>1?'s':''} in already and ${sp}`:` with ${sp}`}. Would love to have you in if you're free!${link}`,
       `${hi} Quick one: there's a Game Match ${w} and we've got ${sp}. Thought of you right away${why}.${L?` You can grab it here: ${L}`:' You can grab it in the PlayByPoint app.'} 🎾`];
     return T[variant%T.length]}
-  const title=g.title||KIND[g.kind]||'event',tl=title.toLowerCase();
+  const title=String(g.title||KIND[g.kind]||'event').replace(/\s+/g,' ').replace(/\bWITH A COACH\b/,'with a Coach').trim(),tl=title.toLowerCase();
   const pitch=/coffee/.test(tl)?"Coffee's on us ☕":/open play/.test(tl)?'No pressure, just rallying and rotating through.':/coach|clinic/.test(tl)?'Great way to get some coaching while you play.':/americano|fvrcano|mexicano|social|night/.test(tl)?'Rotate partners, play a ton of games and meet some new players.':'';
   const sp=k==null?'':k===1?'Only 1 spot left':k<=3?'Only a few spots left':'There’s still room';
   const link=L?`You can grab a spot here: ${L}`:'You can book it in the PlayByPoint app.';
@@ -615,17 +571,14 @@ function draftFor(g,c,variant){
   return T[variant%T.length].replace(/\s+/g,' ').trim()}
 function waLink(phone,text){return`https://wa.me/${encodeURIComponent(phone)}?text=${encodeURIComponent(text)}`}
 function invitePanel(g){
-  if(!S.got.proster)return'<p class="sub">Loading players…</p>';
-  if(!S.proster?.players?.length)return'<p class="sub">No player list yet. Cowork saves it the next time it reads PlaybyPoint.</p>';
-  const{list,skipped}=candidates(g),n=S.pmore[g.id]?20:8,sh=list.slice(0,n);
-  const hasPhones=S.proster.players.some(p=>p.phone),hasHabits=S.proster.players.some(p=>p.habit);
-  const note=[!hasPhones?'The player list has no phone numbers yet, so nobody can be invited from here until Cowork reads PlaybyPoint again.':'',!hasHabits&&hasPhones?'Play history not read yet: ranking uses last visit and visits only.':''].filter(Boolean).join(' ');
-  const left=[skipped.asked?`${skipped.asked} already asked`:'',skipped.busy?`${skipped.busy} booked at that time`:'',skipped.noPhone?`${skipped.noPhone} with no phone number`:''].filter(Boolean).join(' · ');
-  return`${note?`<p class="sub">${esc(note)}</p>`:''}<ol class="cands">${sh.map(c=>{const id=g.id+':'+c.p.pbpId,v=S.pvar[id]??hashN(id),txt=S.pedit[id]??draftFor(g,c,v);
-    return`<li data-c="${esc(id)}"><div class="ch"><b>${esc(c.p.name)}</b> <span class="sub">${c.p.rating!=null?esc(c.p.rating)+' · ':''}${esc(c.why.join(' · '))}${c.week?` · asked ${c.week}× this week`:''}</span></div>
+  if(!Array.isArray(g.invite))return'<p class="sub">No invite list for this one yet. Cowork adds it the next time it reads PlaybyPoint.</p>';
+  const{list,skipped}=candidates(g),n=S.pmore[g.id]?20:8,sh=list.slice(0,n),note='';
+  const left=skipped.asked?`${skipped.asked} already asked`:'';
+  return`${note?`<p class="sub">${esc(note)}</p>`:''}<ol class="cands">${sh.map((c,ix)=>{const id=g.id+':'+c.p.pbpId,v=S.pvar[id]??(hashN(g.id)+ix),txt=S.pedit[id]??draftFor(g,c,v);
+    return`<li data-c="${esc(id)}"><div class="ch"><b>${esc(c.p.name)}</b> <span class="sub">${esc(c.why.join(' · '))}${c.week?` · asked ${c.week}× this week`:''}</span></div>
       <textarea class="dr" data-f="dr" aria-label="Invite to ${esc(c.p.name)}">${esc(txt)}</textarea>
       <div class="acts" style="justify-content:flex-start"><a class="btn pri" data-f="wa" href="${esc(waLink(c.p.phone,txt))}" target="_blank" rel="noopener">Invite on WhatsApp</a><button data-f="vary">Other wording</button><button class="link" data-f="copy">Copy</button><span class="sub">${esc(waFmt(c.p.phone))}</span></div></li>`}).join('')||'<li class="empty">Nobody left who fits this one.</li>'}</ol>
-    <p class="sub">${list.length>n?`<button class="link" data-f="more" data-g="${esc(g.id)}">Show ${Math.min(20,list.length)-n} more</button> `:''}${left?esc(left)+'. ':''}Staff and players already in are left out. Invite opens WhatsApp with the text typed in: you press Send.</p>`}
+    <p class="sub">${list.length>n?`<button class="link" data-f="more" data-g="${esc(g.id)}">Show ${Math.min(20,list.length)-n} more</button> `:''}${left?esc(left)+'. ':''}Ranked by when they usually play, what they come to and how recently. Staff, players already in and anyone booked at that time are left out. Invite opens WhatsApp with the text typed in: you press Send.</p>`}
 function renderPadel(){
   const g=S.pgames;
   if(!S.got.pgames){$('#pgames').innerHTML='<li class="empty">Loading…</li>';return}
@@ -642,13 +595,13 @@ function renderPadel(){
   const t=today(),inv=S.pinv.filter(i=>i.sentAt&&ymd(new Date(i.sentAt))===t).sort((a,b)=>String(b.sentAt).localeCompare(String(a.sentAt)));
   $('#pinv').innerHTML=!S.got.pinv?'<li class="empty">Loading…</li>':inv.length?inv.map(i=>`<li><span class="when" style="width:4.6em">${new Date(i.sentAt).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}</span><span class="grow">${i.name?`<b>${esc(i.name)}</b> `:''}${esc(String(i.draft||'').slice(0,140))}</span><span class="when">${esc(i.status==='opened'?'opened in WhatsApp':i.status||'')}</span></li>`).join(''):'<li class="empty">No invites today.</li>';
 }
-function candOf(el){const li=el.closest('[data-c]');if(!li)return null;const[gid,pid]=li.dataset.c.split(':');const g=S.pgames?.games?.find(x=>x.id===gid);const p=S.proster?.players?.find(x=>String(x.pbpId)===pid);return g&&p?{li,g,p,id:li.dataset.c}:null}
+function candOf(el){const li=el.closest('[data-c]');if(!li)return null;const[gid,pid]=li.dataset.c.split(':');const g=S.pgames?.games?.find(x=>x.id===gid);const p=g?.invite?.find(x=>String(x.pbpId)===pid);return g&&p?{li,g,p,id:li.dataset.c}:null}
 $('#pgames').addEventListener('input',e=>{if(e.target.dataset.f!=='dr')return;const c=candOf(e.target);if(!c)return;S.pedit[c.id]=e.target.value;c.li.querySelector('[data-f=wa]').href=waLink(c.p.phone,e.target.value)});
 $('#pgames').addEventListener('click',async e=>{const b=e.target.closest('[data-f]');if(!b)return;const f=b.dataset.f;
   if(f==='game'){S.popen=S.popen===b.dataset.g?null:b.dataset.g;renderPadel();return}
   if(f==='more'){S.pmore[b.dataset.g]=1;renderPadel();return}
   const c=candOf(b);if(!c)return;
-  if(f==='vary'){const v=(S.pvar[c.id]??hashN(c.id))+1;S.pvar[c.id]=v;delete S.pedit[c.id];const r=candidates(c.g).list.find(x=>x.p===c.p)||{p:c.p,eh:0};const t=draftFor(c.g,r,v);c.li.querySelector('textarea').value=t;c.li.querySelector('[data-f=wa]').href=waLink(c.p.phone,t);return}
+  if(f==='vary'){const ix=[...c.li.parentNode.children].indexOf(c.li),v=(S.pvar[c.id]??(hashN(c.g.id)+ix))+1;S.pvar[c.id]=v;delete S.pedit[c.id];const r={p:c.p,eh:c.p.came||0};const t=draftFor(c.g,r,v);c.li.querySelector('textarea').value=t;c.li.querySelector('[data-f=wa]').href=waLink(c.p.phone,t);return}
   if(f==='copy'){try{await navigator.clipboard.writeText(c.li.querySelector('textarea').value);toast('Copied')}catch{toast('Copy did not work here: select the text instead')}return}
   if(f==='wa'){if(!db)return;const text=c.li.querySelector('textarea').value;
     try{const r=await db.collection('invites').add({pbpId:Number(c.p.pbpId),name:c.p.name,matchId:c.g.id,purpose:c.g.kind==='game_match'?'fill':'event',draft:text,status:'opened',via:'wa.me',sentAt:new Date().toISOString(),createdBy:'Yamhub app'});
@@ -809,13 +762,12 @@ setInterval(()=>{if(view==='today')render()},5*60*1000);
 const lt=setTimeout(()=>{if(!(S.got.items&&S.got.events))warn("Can't reach your saved data yet. It will appear when the connection comes back.")},10000);
 (async()=>{
   db=await claude.use('db');
-  if(!db){clearTimeout(lt);warn('Your saved data is not available in this view. Open Yamhub from claude.ai while signed in.');S.got={items:1,events:1,needs:1,memory:1,pgames:1,pinv:1,plans:1,proster:1};render();return}
+  if(!db){clearTimeout(lt);warn('Your saved data is not available in this view. Open Yamhub from claude.ai while signed in.');S.got={items:1,events:1,needs:1,memory:1,pgames:1,pinv:1,plans:1};render();return}
   const got=k=>snap=>{if(!snap.metadata.fromCache){S.got[k]=1;if(S.got.items&&S.got.events){clearTimeout(lt);if($('#warn').textContent.startsWith("Can't reach"))warn('')}}else S.got[k]=S.got[k]||(snap.size>0?1:0);};
   const fail=k=>e=>{S.got[k]=1;warn('Could not load '+k+': '+e.message);render()};
   db.collection('items').onSnapshot(s=>{S.items=s.docs.map(d=>({...d.data(),id:d.id}));got('items')(s);render()},fail('notes'));
   db.collection('events').where('date','>=',addDays(today(),-60)).onSnapshot(s=>{S.events=s.docs.map(d=>({...d.data(),id:d.id})).filter(e=>isDate(e.date));got('events')(s);render()},fail('calendar'));
   db.collection('needs').where('status','==','open').onSnapshot(s=>{S.needs=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));got('needs')(s);render()},fail('needs'));
-  db.doc('padel/roster').onSnapshot(s=>{S.proster=s.exists?s.data():null;if(!s.metadata.fromCache)S.got.proster=1;if(view==='padel')render()},()=>{S.got.proster=1;render()});
   db.doc('padel/knowledge').onSnapshot(s=>{S.pknow=s.exists?s.data():null;if(view==='padel')render()},()=>{});
   db.doc('padel/games').onSnapshot(s=>{S.pgames=s.exists?s.data():null;if(!s.metadata.fromCache)S.got.pgames=1;render()},()=>{S.got.pgames=1;render()});
   db.collection('invites').where('sentAt','>=',new Date(Date.now()-8*864e5).toISOString()).onSnapshot(s=>{S.pinv=s.docs.map(d=>({...d.data(),id:d.id}));got('pinv')(s);render()},fail('invites'));

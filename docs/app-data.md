@@ -97,12 +97,13 @@ and marks them `done`.
 
 ### `padel/games`: latest PlaybyPoint read (one document, written by Cowork)
 `{updated: ms, source: "cowork", range: {from, to}, games: [{id, kind: "game_match"|"event"|"clinic"|"social"|"tournament"|"league", title, date, start, end, court, capacity, players: [{name, rating}], spotsLeft, range, price, joinLink}]}`
-Rewrite it whole on each read. Only games/events from today on.
+Rewrite it whole on each read. Only games/events that haven't started. Game Matches have title "Game Match"; private-lesson
+slots are left out; event `joinLink` comes from `memory/padel-event-links` (null when the title has no known slug).
 
 ### `padel/roster`: active players (one document, written by Cowork)
 `{updated: ms, lookbackDays, players: [{pbpId, name, rating, visits, lastVisit, member}]}`. Private to Yus (owner-only db).
 
 ### `padel/knowledge`, `padel/settings`, `invites/{id}`: Match Filler state (written by Cowork)
-- `padel/knowledge`: `{players: {"<pbpId>": PlayerKnowledge}}` (staff, availability, consent; type in `agents/padel/lib/types.ts`).
+- `padel/knowledge`: `{players: {"<pbpId>": PlayerKnowledge}}` (staff, availability, consent, `sameAs` for a second account; type in `agents/padel/lib/types.ts`).
 - `padel/settings`: optional overrides of the limits in `agents/padel/core.ts` (`dailySendCap`, `invitesPerPlayerPerWeek`, `quietBefore`, `quietAfter`, `perSpotEarly`, `perSpotLate`).
 - `invites/{id}`: one doc per message sent, the `Invitation` record returned by `yamhubSent` (pbpId, matchId, purpose, draft = the text sent, status, sentAt, ...).

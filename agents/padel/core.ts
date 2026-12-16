@@ -5,11 +5,11 @@
  */
 import {
   analyzeMatch, busyMap, candidatesFor, DEFAULT_SETTINGS, freshnessOf, matchRisk, prioritize,
-  recruitmentProgress, shortlist, staffFallback, fmtRating,
+  recruitmentProgress, shortlist, staffFallback, fmtRating, isStaff,
 } from "./lib/engine.ts";
 import { addDraft, levelPhrase, setStatus, verifyRegistrations } from "./lib/invitations.ts";
 import { validateSnapshot } from "./lib/store.ts";
-import type { Invitation, InvitePurpose, PlayerKnowledge, Settings } from "./lib/types.ts";
+import type { Invitation, InvitePurpose, PlayerKnowledge, RosterPlayer, Settings } from "./lib/types.ts";
 
 export const SITE = "https://vancouver.padelfvr.ca";
 
@@ -34,7 +34,13 @@ export function withDefaults(s: Partial<AgentSettings> = {}): AgentSettings {
 const vanDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Vancouver" }).format(d);
 const vanHHMM = (d: Date) => new Intl.DateTimeFormat("en-GB", { timeZone: "America/Vancouver", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
 
-export interface AgentState { knowledge: Record<string, PlayerKnowledge>; invites: Invitation[]; settings: AgentSettings }
+export interface AgentState {
+  knowledge: Record<string, PlayerKnowledge>;
+  invites: Invitation[];
+  settings: AgentSettings;
+  /** Saved player list (app doc padel/roster), used when the snapshot was read with roster: false. */
+  roster?: RosterPlayer[];
+}
 
 export function buildPlan(snapshotIn: string | unknown, state: AgentState, now: Date) {
   const v = validateSnapshot(typeof snapshotIn === "string" ? JSON.parse(snapshotIn) : snapshotIn);
@@ -42,7 +48,7 @@ export function buildPlan(snapshotIn: string | unknown, state: AgentState, now: 
   const snap = v.snapshot;
   const { knowledge, settings } = state;
   const { list: invites, verified } = verifyRegistrations(state.invites, snap.matches, now);
-  const roster = snap.roster?.players ?? [];
+  const roster = snap.roster?.players?.length ? snap.roster.players : (state.roster ?? []);
   const fresh = freshnessOf(snap.retrievedAt, now);
   const games = [];
   for (const m of snap.matches) {
@@ -60,7 +66,7 @@ export function buildPlan(snapshotIn: string | unknown, state: AgentState, now: 
       matchId: m.id, url: m.url, date: m.date, start: m.start, end: m.end, court: m.court,
       capacity: m.capacity, missing: view.missing, stage: view.stage, minutesToStart: view.minutesToStart,
       price: m.pricePerPlayer || null, publicRange: [m.minRating, m.maxRating].map((r) => fmtRating(r)).join("–"),
-      playersIn: m.players.map((p) => ({ name: p.name, rating: p.rating, staff: !!knowledge[String(p.pbpId)]?.staff?.value })),
+      playersIn: m.players.map((p) => ({ name: p.name, rating: p.rating, staff: isStaff(p.pbpId, knowledge, p.name) })),
       window: view.window, flags: view.flags, priority: priority.score, risk, progress,
       staff: { recommend: staff.recommend, headsUp: staff.headsUp, note: staff.note, names: staff.staff.map((s) => s.name) },
       /** Who to message now, best first. Empty when this wave is already out. */
@@ -70,8 +76,8 @@ export function buildPlan(snapshotIn: string | unknown, state: AgentState, now: 
       })),
       /** Link players use to join (the club website, as Yus shares it). */
       joinLink: /^RES/.test(m.id) ? `${SITE}/game_matches/${m.id}` : null,
-      /** Loose level for the message, e.g. "3.5 level" (Yus says "a 4.0+ game"; never exact ratings). */
-      level: levelPhrase(m.players.map((p) => p.rating).filter((r): r is number => r != null), view.window),
+      /** Level of the game, for choosing players only. Never put it in a personal invite (Yus doesn't). */
+      levelForPicking: levelPhrase(m.players.map((p) => p.rating).filter((r): r is number => r != null), view.window),
       excluded,
     });
   }
@@ -81,6 +87,8 @@ export function buildPlan(snapshotIn: string | unknown, state: AgentState, now: 
   return {
     plan: {
       builtAt: now.toISOString(),
+      rosterSize: roster.length,
+      rosterSource: snap.roster?.players?.length ? "snapshot" : state.roster?.length ? "saved padel/roster" : "none",
       snapshot: { retrievedAt: snap.retrievedAt, status: snap.status, freshness: fresh.label, source: snap.source },
       limits: { dailySendCap: settings.dailySendCap, sentToday, leftToday: Math.max(0, settings.dailySendCap - sentToday), invitesPerPlayerPerWeek: settings.invitesPerPlayerPerWeek, quietBefore: settings.quietBefore, quietAfter: settings.quietAfter },
       registeredSinceLastRun: verified,

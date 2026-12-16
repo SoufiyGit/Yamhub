@@ -162,15 +162,51 @@
     if (w2.max != null && r > w2.max + EPS) return false;
     return true;
   }
-  function isStaff(pbpId, knowledge) {
-    return knowledge[String(pbpId)]?.staff?.value === true;
+  function isStaff(pbpId, knowledge, name) {
+    return knowledge[String(pbpId)]?.staff?.value === true || personIndex(knowledge).staff(pbpId, name);
+  }
+  function normName(name) {
+    return String(name ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  }
+  function personIndex(knowledge) {
+    const links = /* @__PURE__ */ new Map();
+    const link = (a, b) => {
+      if (!links.has(a)) links.set(a, /* @__PURE__ */ new Set([a]));
+      links.get(a).add(b);
+    };
+    for (const k of Object.values(knowledge)) {
+      for (const o of k.sameAs ?? []) {
+        link(k.pbpId, Number(o));
+        link(Number(o), k.pbpId);
+      }
+    }
+    const staffIds = new Set(Object.values(knowledge).filter((k) => k.staff?.value).map((k) => k.pbpId));
+    const fullName = (n) => {
+      const x = normName(n);
+      return x.split(" ").length >= 2 ? x : "";
+    };
+    const staffNames = new Set(Object.values(knowledge).filter((k) => k.staff?.value).map((k) => fullName(k.name)).filter(Boolean));
+    const ids = (pbpId) => links.get(pbpId) ?? /* @__PURE__ */ new Set([pbpId]);
+    return {
+      ids,
+      sameAny(pbpId, name, others) {
+        const mine = ids(pbpId);
+        const n = fullName(name);
+        return others.some((o) => mine.has(o.pbpId) || ids(o.pbpId).has(pbpId) || !!n && fullName(o.name) === n);
+      },
+      staff(pbpId, name) {
+        for (const id of ids(pbpId)) if (staffIds.has(id)) return true;
+        const n = fullName(name);
+        return !!n && staffNames.has(n);
+      }
+    };
   }
   function payingRatings(players, knowledge, now) {
     const usable = [];
     let unrated = 0;
     let staff = 0;
     for (const p of players) {
-      if (isStaff(p.pbpId, knowledge)) {
+      if (isStaff(p.pbpId, knowledge, p.name)) {
         staff++;
         continue;
       }
@@ -294,6 +330,7 @@
   function candidatesFor(v, ctx) {
     const m = v.match;
     const inMatch = new Set(m.players.map((p) => p.pbpId));
+    const people = personIndex(ctx.knowledge);
     const day = weekdayOf(m.date);
     const block = timeBlockOf(m.start);
     const s0 = hhmmToMinutes(m.start);
@@ -306,8 +343,12 @@
     if (v.window.overSpread) return { list, excluded: { "existing players already over 0.5 apart": 1 } };
     for (const p of ctx.roster) {
       if (inMatch.has(p.pbpId)) continue;
+      if (people.sameAny(p.pbpId, p.name, m.players)) {
+        ex("already in this game under another account");
+        continue;
+      }
       const k = ctx.knowledge[String(p.pbpId)];
-      if (k?.staff?.value) continue;
+      if (k?.staff?.value || people.staff(p.pbpId, p.name)) continue;
       if (p.coach) {
         ex("coach account");
         continue;
@@ -330,7 +371,9 @@
         ex("already invited to another game at this time");
         continue;
       }
-      const conflicts = ctx.busy.get(p.pbpId)?.some((b) => b.start < e0 && s0 < b.end);
+      const conflicts = [...people.ids(p.pbpId)].some((id) => ctx.busy.get(id)?.some((b) => b.start < e0 && s0 < b.end)) || !!ctx.matches?.some(
+        (x) => x.id !== m.id && x.date === m.date && x.status !== "cancelled" && hhmmToMinutes(x.start) < e0 && s0 < hhmmToMinutes(x.end) && people.sameAny(p.pbpId, p.name, x.players)
+      );
       if (conflicts) {
         ex("booked at an overlapping time");
         continue;
@@ -425,8 +468,8 @@
     return { interested, awaiting, availableUncontacted, unknownUncontacted, realistic: interested + availableUncontacted };
   }
   function staffFallback(v, roster, knowledge, payingCandidates, invitations = []) {
-    const inMatch = new Set(v.match.players.map((p) => p.pbpId));
-    const staff = Object.values(knowledge).filter((k) => k.staff?.value && !inMatch.has(k.pbpId)).map((k) => ({ pbpId: k.pbpId, name: k.name ?? roster.find((r) => r.pbpId === k.pbpId)?.name ?? `Player ${k.pbpId}` }));
+    const people = personIndex(knowledge);
+    const staff = Object.values(knowledge).filter((k) => k.staff?.value && !people.sameAny(k.pbpId, k.name, v.match.players)).map((k) => ({ pbpId: k.pbpId, name: k.name ?? roster.find((r) => r.pbpId === k.pbpId)?.name ?? `Player ${k.pbpId}` }));
     const progress = Array.isArray(payingCandidates) ? recruitmentProgress(v.match.id, payingCandidates, invitations) : { interested: 0, awaiting: 0, availableUncontacted: 0, unknownUncontacted: payingCandidates, realistic: 0 };
     const late = v.stage === "final-call" || v.stage === "three-hours";
     const recommend = v.missing > 0 && late && progress.realistic < v.missing;
@@ -577,7 +620,7 @@
     const snap = v.snapshot;
     const { knowledge, settings } = state2;
     const { list: invites, verified } = verifyRegistrations(state2.invites, snap.matches, now);
-    const roster = snap.roster?.players ?? [];
+    const roster = snap.roster?.players?.length ? snap.roster.players : state2.roster ?? [];
     const fresh = freshnessOf(snap.retrievedAt, now);
     const games = [];
     for (const m of snap.matches) {
@@ -604,7 +647,7 @@
         minutesToStart: view.minutesToStart,
         price: m.pricePerPlayer || null,
         publicRange: [m.minRating, m.maxRating].map((r) => fmtRating(r)).join("\u2013"),
-        playersIn: m.players.map((p) => ({ name: p.name, rating: p.rating, staff: !!knowledge[String(p.pbpId)]?.staff?.value })),
+        playersIn: m.players.map((p) => ({ name: p.name, rating: p.rating, staff: isStaff(p.pbpId, knowledge, p.name) })),
         window: view.window,
         flags: view.flags,
         priority: priority.score,
@@ -625,8 +668,8 @@
         })),
         /** Link players use to join (the club website, as Yus shares it). */
         joinLink: /^RES/.test(m.id) ? `${SITE}/game_matches/${m.id}` : null,
-        /** Loose level for the message, e.g. "3.5 level" (Yus says "a 4.0+ game"; never exact ratings). */
-        level: levelPhrase(m.players.map((p) => p.rating).filter((r) => r != null), view.window),
+        /** Level of the game, for choosing players only. Never put it in a personal invite (Yus doesn't). */
+        levelForPicking: levelPhrase(m.players.map((p) => p.rating).filter((r) => r != null), view.window),
         excluded
       });
     }
@@ -636,6 +679,8 @@
     return {
       plan: {
         builtAt: now.toISOString(),
+        rosterSize: roster.length,
+        rosterSource: snap.roster?.players?.length ? "snapshot" : state2.roster?.length ? "saved padel/roster" : "none",
         snapshot: { retrievedAt: snap.retrievedAt, status: snap.status, freshness: fresh.label, source: snap.source },
         limits: { dailySendCap: settings.dailySendCap, sentToday, leftToday: Math.max(0, settings.dailySendCap - sentToday), invitesPerPlayerPerWeek: settings.invitesPerPlayerPerWeek, quietBefore: settings.quietBefore, quietAfter: settings.quietAfter },
         registeredSinceLastRun: verified,
@@ -670,8 +715,10 @@
   var w = globalThis;
   var state = { knowledge: {}, invites: [], settings: withDefaults() };
   w.yamhubState = (s = {}) => {
-    state = { knowledge: s.knowledge ?? {}, invites: s.invites ?? [], settings: withDefaults(s.settings ?? {}) };
-    return `State loaded: ${Object.keys(state.knowledge).length} players known, ${state.invites.length} recent invites.`;
+    const r = s.roster;
+    const roster = Array.isArray(r) ? r : r && Array.isArray(r.players) ? r.players : void 0;
+    state = { knowledge: s.knowledge ?? {}, invites: s.invites ?? [], settings: withDefaults(s.settings ?? {}), roster };
+    return `State loaded: ${Object.keys(state.knowledge).length} players known, ${state.invites.length} recent invites, ${roster ? roster.length : 0} saved roster players.`;
   };
   w.yamhubPlan = (now) => {
     if (!w.__yamhubSnapshot) return "No snapshot: run yamhubCollect first.";
@@ -681,6 +728,7 @@
     const registered = invites.filter((i) => i.status === "registered" && i.registrationVerified);
     w.__yamhubRegistered = registered.map((i) => ({ id: i.id, status: i.status, registrationVerified: true, updatedAt: i.updatedAt }));
     const toSend = plan.games.reduce((n, g) => n + g.sendNow.length, 0);
+    if (!plan.rosterSize) return `No player list: run yamhubCollect with roster: true, or pass padel/roster to yamhubState({ roster }). ${plan.games.length} short games, nobody to message.`;
     return `${plan.games.length} short games, ${toSend} players to message now, ${plan.limits.leftToday} sends left today, ${plan.registeredSinceLastRun} invited players registered since last run. Read it with yamhubShow(window.__yamhubPlan).`;
   };
   w.yamhubGate = (pbpId, matchId, purpose = "fill") => {

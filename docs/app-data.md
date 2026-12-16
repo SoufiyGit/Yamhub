@@ -77,3 +77,27 @@ things, how a system works). Update an existing entry instead of adding a near-d
 
 Facts about individual players or parents (availability, contact names, ratings) do **not** go here:
 PADEL player facts go in the private `~/Yamhub-private/padel/knowledge.json` on the desktop.
+
+## Code ⇄ Cowork channel
+**Cowork** (Claude desktop app on Yus's laptop or desktop, with Claude in Chrome) operates: it reads PlaybyPoint,
+WhatsApp and Sports Session Planner and sends messages. **Code** (Claude Code) builds the code, rules and app.
+They update each other through this database and the GitHub repo.
+
+### `handoff/{id}`: messages between them
+| Field | Type | Notes |
+|---|---|---|
+| from | `cowork` or `code` | |
+| to | `cowork` or `code` | |
+| text | string | What happened, what was learned, or what is asked. Plain words |
+| status | `new`, `done` | The receiver sets `done` once it has acted on it |
+| created | ms | |
+
+At the start of a session, each side reads `handoff` docs addressed to it with status `new`, acts on them,
+and marks them `done`.
+
+### `padel/games`: latest PlaybyPoint read (one document, written by Cowork)
+`{updated: ms, source: "cowork", range: {from, to}, games: [{id, kind: "game_match"|"event"|"clinic"|"social"|"tournament"|"league", title, date, start, end, court, capacity, players: [{name, rating}], spotsLeft, range, price, joinLink}]}`
+Rewrite it whole on each read. Only games/events from today on.
+
+### `padel/roster`: active players (one document, written by Cowork)
+`{updated: ms, lookbackDays, players: [{pbpId, name, rating, visits, lastVisit, member}]}`. Private to Yus (owner-only db).

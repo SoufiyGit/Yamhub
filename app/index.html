@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Yamhub</title>
-<meta name="claude:search" content="A personal command centre for running two small businesses. A today view with a morning brief, things that need attention and reminders; a day calendar laid out in side-by-side columns like a court booking grid; and a searchable notes list. Type or speak a note and it is filed as a reminder or a calendar event. Plain black and white with a mint accent.">
+<meta name="claude:search" content="A personal command centre for running two small businesses. A today view with a morning brief, things that need attention and reminders; a day calendar laid out in side-by-side columns like a court booking grid; a searchable notes list, and a memory page of what the assistant has learned about how the user works, which can be edited. Type or speak a note and it is filed as a reminder or a calendar event. Plain black and white with a mint accent.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
@@ -81,7 +81,7 @@ input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:#2f9e66;fl
 .now{position:absolute;left:0;right:0;height:2px;background:var(--red);z-index:1;pointer-events:none}
 .tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:16px 0 4px}
 .tools input[type=search]{flex:1 1 220px}
-.row .t{flex:1;border:0;background:none;padding:6px 4px;min-height:40px;border-radius:6px}
+.row .t{flex:1;border:0;background:none;padding:8px 4px;min-height:40px;border-radius:6px;resize:none;field-sizing:content;line-height:1.4}
 .row .t:focus{background:var(--card)}
 .row.done .t{text-decoration:line-through;color:var(--mute)}
 .row input[type=date]{min-height:36px;padding:4px 6px;font-size:14px;width:9.2em;border-color:transparent;background:var(--card)}
@@ -111,6 +111,7 @@ dialog label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
     <a href="#today" id="n-today">Today</a>
     <a href="#calendar" id="n-calendar">Calendar</a>
     <a href="#notes" id="n-notes">Notes</a>
+    <a href="#memory" id="n-memory">Memory</a>
   </nav>
   <claude-header></claude-header>
 </header>
@@ -178,6 +179,19 @@ dialog label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
     </div>
     <div id="notes" data-live></div>
   </section>
+
+  <section id="v-memory" hidden>
+    <div class="tools">
+      <input type="search" id="mq" placeholder="Search what Claude knows" aria-label="Search memory">
+    </div>
+    <p class="sub">What your agents have learned about how you work. They read this before they act and add to it as they go. Edit or delete anything that's wrong.</p>
+    <form id="mform" class="caprow" style="margin:10px 0 6px">
+      <input id="mtext" class="grow" placeholder="Teach Claude something, e.g. Friday clinics start at 6pm" aria-label="New memory">
+      <select id="marea" aria-label="Area"><option value="padel">PADEL FVR</option><option value="cfc">CFC</option><option value="personal">Personal</option><option value="general">General</option></select>
+      <button class="pri">Add</button>
+    </form>
+    <div id="memory" data-live></div>
+  </section>
 </main>
 
 <dialog id="dlg">
@@ -224,7 +238,7 @@ const tag=a=>`<span class="tag ${area(a)}">${AREAS[area(a)]}</span>`;
 const safeUrl=u=>/^https:\/\//.test(u||'')?u:'';
 const H=48, START=6, END=24;
 
-const S={items:[],events:[],needs:[],brief:null,day:today(),narea:'all',carea:'auto',q:'',got:{}};
+const S={items:[],events:[],needs:[],memory:[],mq:'',brief:null,day:today(),narea:'all',carea:'auto',q:'',got:{}};
 let db=null,sample=null,view='today',pending=false;
 
 /* toast with undo */
@@ -234,15 +248,15 @@ $('#tundo').addEventListener('click',async()=>{const f=undoFn;undoFn=null;$('#to
 function warn(m){const w=$('#warn');w.textContent=m;w.style.display=m?'block':'none'}
 
 /* routing */
-function route(){const h=location.hash.slice(1);view=['today','calendar','notes'].includes(h)?h:'today';
-  for(const v of['today','calendar','notes']){$('#v-'+v).hidden=v!==view;const a=$('#n-'+v);v===view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')}
+function route(){const h=location.hash.slice(1);view=['today','calendar','notes','memory'].includes(h)?h:'today';
+  for(const v of['today','calendar','notes','memory']){$('#v-'+v).hidden=v!==view;const a=$('#n-'+v);v===view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')}
   render()}
 addEventListener('hashchange',route);
 
 function render(){
   if(document.activeElement&&document.activeElement.closest('[data-live]')){pending=true;return}
   pending=false;
-  if(view==='today')renderToday();else if(view==='calendar')renderCal();else renderNotes();
+  if(view==='today')renderToday();else if(view==='calendar')renderCal();else if(view==='memory')renderMemory();else renderNotes();
 }
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pending)render()},0));
 
@@ -420,7 +434,7 @@ $('#ev-del').addEventListener('click',async()=>{
 for(const c of document.querySelectorAll('#nareas .chip'))c.addEventListener('click',()=>{S.narea=c.dataset.a;for(const x of document.querySelectorAll('#nareas .chip'))x.setAttribute('aria-pressed',x===c);renderNotes()});
 $('#q').addEventListener('input',e=>{S.q=e.target.value.toLowerCase();renderNotes()});
 function row(i){
-  return `<li class="row ${i.done?'done':''}" data-id="${esc(i.id)}"><input type="checkbox" data-f="done" ${i.done?'checked':''} aria-label="Done"><input class="t" data-f="text" value="${esc(i.text)}" aria-label="Note"><span class="meta"><input type="date" data-f="due" value="${isDate(i.due)?i.due:''}" aria-label="Due date"><select data-f="area" aria-label="Area">${Object.keys(AREAS).map(a=>`<option value="${a}" ${area(i.area)===a?'selected':''}>${AREAS[a]}</option>`).join('')}</select><button class="x" data-f="del" aria-label="Delete">×</button></span></li>`;
+  return `<li class="row ${i.done?'done':''}" data-id="${esc(i.id)}"><input type="checkbox" data-f="done" ${i.done?'checked':''} aria-label="Done"><textarea class="t" data-f="text" rows="1" aria-label="Note">${esc(i.text)}</textarea><span class="meta"><input type="date" data-f="due" value="${isDate(i.due)?i.due:''}" aria-label="Due date"><select data-f="area" aria-label="Area">${Object.keys(AREAS).map(a=>`<option value="${a}" ${area(i.area)===a?'selected':''}>${AREAS[a]}</option>`).join('')}</select><button class="x" data-f="del" aria-label="Delete">×</button></span></li>`;
 }
 function renderNotes(){
   if(!S.got.items){$('#notes').innerHTML='<p class="empty">Loading…</p>';return}
@@ -439,12 +453,32 @@ $('#notes').addEventListener('change',async e=>{
   const v=f==='due'?(e.target.value||null):e.target.value.trim();if(f==='text'&&!v)return;
   try{await db.doc('items/'+id).update({[f]:v})}catch(x){warn('Could not save: '+x.message)}
 });
-$('#notes').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('t'))e.target.blur()});
+$('#notes').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('t')){e.preventDefault();e.target.blur()}});
 $('#notes').addEventListener('click',async e=>{
   if(e.target.dataset.f!=='del'||!db)return;const id=e.target.closest('[data-id]').dataset.id,it=S.items.find(x=>x.id===id);if(!it)return;
   const old={...it};delete old.id;
   try{await db.doc('items/'+id).delete();toast('Note deleted',()=>db.doc('items/'+id).set(old))}catch(x){warn('Could not delete: '+x.message)}
 });
+
+/* ---------- memory ---------- */
+const MAREAS={...AREAS,general:'General'};
+$('#mq').addEventListener('input',e=>{S.mq=e.target.value.toLowerCase();renderMemory()});
+function renderMemory(){
+  if(!S.got.memory){$('#memory').innerHTML='<p class="empty">Loading…</p>';return}
+  const m=S.memory.filter(x=>!S.mq||[x.text,x.topic].join(' ').toLowerCase().includes(S.mq));
+  if(!m.length){$('#memory').innerHTML=`<p class="empty">${S.memory.length?'Nothing matches.':'Nothing learned yet.'}</p>`;return}
+  $('#memory').innerHTML=Object.keys(MAREAS).map(a=>{const l=m.filter(x=>(MAREAS[x.area]?x.area:'general')===a);if(!l.length)return'';
+    const topics=[...new Set(l.map(x=>x.topic||'Other'))].sort();
+    return `<h2 style="margin-top:22px">${MAREAS[a]} · ${l.length}</h2>`+topics.map(t=>`<h3>${esc(t)}</h3><ul class="list">${l.filter(x=>(x.topic||'Other')===t).map(x=>`<li class="row" data-mid="${esc(x.id)}"><textarea class="t" data-f="text" rows="1" aria-label="Memory">${esc(x.text)}</textarea><span class="meta"><span class="when">${esc(x.source||'')}${x.learned?' · '+new Date(x.learned).toLocaleDateString(undefined,{month:'short',day:'numeric'}):''}</span><button class="x" data-f="mdel" aria-label="Delete">×</button></span></li>`).join('')}</ul>`).join('');
+  }).join('');
+}
+$('#memory').addEventListener('change',async e=>{const li=e.target.closest('[data-mid]');if(!li||e.target.dataset.f!=='text'||!db)return;const v=e.target.value.trim();if(!v)return;
+  try{await db.doc('memory/'+li.dataset.mid).update({text:v,edited:Date.now(),source:'Yus'})}catch(x){warn('Could not save: '+x.message)}});
+$('#memory').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('t')){e.preventDefault();e.target.blur()}});
+$('#memory').addEventListener('click',async e=>{if(e.target.dataset.f!=='mdel'||!db)return;const id=e.target.closest('[data-mid]').dataset.mid,it=S.memory.find(x=>x.id===id);if(!it)return;
+  const old={...it};delete old.id;try{await db.doc('memory/'+id).delete();toast('Forgotten',()=>db.doc('memory/'+id).set(old))}catch(x){warn('Could not delete: '+x.message)}});
+$('#mform').addEventListener('submit',async e=>{e.preventDefault();const t=$('#mtext').value.trim();if(!t||!db)return;
+  try{const r=await db.collection('memory').add({text:t,area:$('#marea').value,topic:'Told by Yus',source:'Yus',learned:Date.now()});$('#mtext').value='';toast('Remembered',()=>r.delete())}catch(x){warn('Could not save: '+x.message)}});
 
 /* ---------- data ---------- */
 route();
@@ -452,12 +486,13 @@ setInterval(()=>{if(view==='today')render()},5*60*1000);
 const lt=setTimeout(()=>{if(!(S.got.items&&S.got.events))warn("Can't reach your saved data yet. It will appear when the connection comes back.")},10000);
 (async()=>{
   db=await claude.use('db');
-  if(!db){clearTimeout(lt);warn('Your saved data is not available in this view. Open Yamhub from claude.ai while signed in.');S.got={items:1,events:1,needs:1};render();return}
+  if(!db){clearTimeout(lt);warn('Your saved data is not available in this view. Open Yamhub from claude.ai while signed in.');S.got={items:1,events:1,needs:1,memory:1};render();return}
   const got=k=>snap=>{if(!snap.metadata.fromCache){S.got[k]=1;if(S.got.items&&S.got.events){clearTimeout(lt);if($('#warn').textContent.startsWith("Can't reach"))warn('')}}else S.got[k]=S.got[k]||(snap.size>0?1:0);};
   const fail=k=>e=>{S.got[k]=1;warn('Could not load '+k+': '+e.message);render()};
   db.collection('items').onSnapshot(s=>{S.items=s.docs.map(d=>({...d.data(),id:d.id}));got('items')(s);render()},fail('notes'));
   db.collection('events').where('date','>=',addDays(today(),-60)).onSnapshot(s=>{S.events=s.docs.map(d=>({...d.data(),id:d.id})).filter(e=>isDate(e.date));got('events')(s);render()},fail('calendar'));
   db.collection('needs').where('status','==','open').onSnapshot(s=>{S.needs=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));got('needs')(s);render()},fail('needs'));
+  db.collection('memory').onSnapshot(s=>{S.memory=s.docs.map(d=>({...d.data(),id:d.id}));got('memory')(s);render()},fail('memory'));
   db.doc('briefs/'+today()).onSnapshot(s=>{S.brief=s.exists?s.data():null;render()},()=>{});
 })();
 (async()=>{sample=await claude.use('sample');if(sample&&view==='today')render()})();
@@ -469,6 +504,6 @@ const lt=setTimeout(()=>{if(!(S.got.items&&S.got.events))warn("Can't reach your 
 })();
 }
 </script>
-<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#cap,#q').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#cap,#q,#mq,#mtext').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

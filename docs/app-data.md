@@ -61,3 +61,19 @@ Shown under "Needs you" while `status` is `open`.
 
 With no brief stored for today, the app shows a quick summary built from the other collections,
 and a button to have Claude write one.
+
+## `memory/{id}`: what Claude has learned about how Yus works
+Shown on the app's Memory tab, where Yus can edit or delete any entry. **Every agent and chat reads
+this before acting and adds to it whenever it learns something new** (a rule, a preference, how Yus phrases
+things, how a system works). Update an existing entry instead of adding a near-duplicate.
+| Field | Type | Notes |
+|---|---|---|
+| text | string | One fact, in one or two plain sentences |
+| area | string | `padel`, `cfc`, `personal` or `general` |
+| topic | string | Short group name, e.g. "Matchmaking rules", "Outreach", "Session plans" |
+| source | string | `Yus` (he said it), `observed` (seen in PlaybyPoint, WhatsApp, the CRM...), or the agent's name |
+| learned | ms | |
+| edited | ms | Optional; set when Yus edits it |
+
+Facts about individual players or parents (availability, contact names, ratings) do **not** go here:
+PADEL player facts go in the private `~/Yamhub-private/padel/knowledge.json` on the desktop.

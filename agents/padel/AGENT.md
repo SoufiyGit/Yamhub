@@ -22,6 +22,10 @@ WhatsApp Business number). It cannot run from a cloud session.
 Run the scripts with Node 22+: `node --experimental-strip-types --no-warnings agents/padel/<file>.ts ...`
 Tests: `node --experimental-strip-types --no-warnings --test agents/padel/tests/*.test.ts`
 
+## Memory
+Start every run by reading the Yamhub app's `memory` collection (areas `padel` and `general`); it overrides anything older in `knowledge/`.
+When you learn something new about how the club works or how Yus does things (a rule, how he phrases invites, how PlaybyPoint or WhatsApp behaves), write it to `memory` right away (format: `docs/app-data.md`). Player-specific facts go in the private `knowledge.json` instead.
+
 ## Hard rules
 1. **Rating rule:** never invite a paying player whose rating would put the paying group more than 0.5 apart. `plan.ts` already applies it: only invite players from a game's `sendNow` list.
 2. **Staff** are a fallback only. Never invite staff as paying players; when a game has `staff.recommend: true`, tell Yus (Yamhub "Needs you"), don't message staff yourself.
@@ -38,7 +42,7 @@ Tests: `node --experimental-strip-types --no-warnings --test agents/padel/tests/
 
 ## First run (once): learn the style and set up
 1. Create `~/Yamhub-private/padel/` and `snapshots/` inside it.
-2. **Learn how Yus texts.** In WhatsApp Web, open about 20 recent 1-to-1 chats where the club invited someone to a game or event. Read only the club's own outgoing messages. Write `style.md` (private) with:
+2. **Learn how Yus texts.** In WhatsApp Web, open about 20 recent 1-to-1 chats where the club invited someone to a game or event. Read only the club's own outgoing messages. Write `style.md` (private), and save the general patterns (not names or chats) to `memory` under topic "How Yus writes invites":
    - how he opens (e.g. "Hey Sam!"), length, tone, emojis or not, how he names the time, court and level, how he signs off;
    - **how he shares the game**: the exact link pattern he pastes for players to join (if he shares one), or what he says instead;
    - 8–10 example messages with names and numbers replaced by placeholders.

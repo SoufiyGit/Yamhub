@@ -100,6 +100,23 @@ dialog label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 8px 8px 16px;border-radius:12px;display:none;gap:10px;align-items:center;z-index:20;max-width:calc(100% - 32px)}
 #toast button{background:transparent;color:var(--bg);border-color:var(--bg);min-height:36px}
 #warn{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-top:14px;display:none}
+.pf{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:12px 0 6px}
+.pf label,.rev label,.gym label{display:grid;gap:3px;font-size:13px;color:var(--mute)}
+.pf .wide{grid-column:1/-1}
+.philo{white-space:pre-wrap;font-size:14px;max-height:60vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:6px;color:var(--ink)}
+details.plan{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:12px 0}
+details.plan>summary{cursor:pointer;line-height:1.4}
+.ov{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:12px 0;font-size:15px}.ov dt{color:var(--mute)}.ov dd{margin:0}
+.note{background:var(--card);border-radius:10px;padding:8px 12px;font-size:15px}.note ul{margin:4px 0 8px;padding-left:20px}
+.ex{border-top:1px solid var(--line);margin-top:14px;padding-top:4px}.ex h3{color:var(--ink);font-size:17px}.ex p{margin:6px 0}.ex ul{margin:4px 0 6px;padding-left:20px}
+.tm{display:block;font-size:13px;color:var(--mute);font-weight:500}
+.dg{margin:8px 0;max-width:560px}.dg svg{width:100%;height:auto;display:block}.dg figcaption{margin-top:2px}
+:root{--court:light-dark(#eef6f1,#16241d)}
+.dl{font-size:2.6px;fill:var(--mute)}.dp{font-size:2.2px;font-weight:600;text-anchor:middle;fill:#fff}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 0}.legend span{display:inline-flex;align-items:center;gap:5px}.legend svg{height:14px}
+.bad{color:var(--red);font-size:14px}
+.rev{display:grid;gap:8px;margin-top:14px;border-top:1px solid var(--line);padding-top:6px}
+.gym{display:grid;gap:8px;border-top:1px solid var(--line);margin-top:12px;padding-top:4px}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:no-preference){button{transition:background .12s}}
 </style>
@@ -179,15 +196,26 @@ dialog label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
 
   <section id="v-cfc" hidden>
     <div class="calbar"><span class="title">Session plans</span></div>
-    <p class="sub">1-hour sessions: drills with progressions, ending with 25 minutes of game time. Pick a class and Claude drafts the plan. Tell it what worked so the next one is better.</p>
-    <form id="pform" class="caprow" style="margin:10px 0 6px;flex-wrap:wrap">
-      <select id="pgroup" aria-label="Class"></select>
-      <input type="date" id="pdate" aria-label="Session date">
-      <input id="pfocus" class="grow" placeholder="Focus (optional), e.g. 1v1 attacking, first touch" aria-label="Focus">
-      <button class="pri" id="pgo">Draft plan</button>
+    <details class="sub"><summary>Coaching philosophy (every plan follows it)</summary><div id="philo" class="philo"></div></details>
+    <form id="pform" class="pf">
+      <label>Class<select id="pgroup"></select></label>
+      <label>Date<input type="date" id="pdate"></label>
+      <label>Start<input type="time" id="pstart"></label>
+      <label>Ages<input id="pages" placeholder="e.g. U7"></label>
+      <label>Ability<select id="pabil"><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option><option value="mixed">Mixed ability</option></select></label>
+      <label>Expected players<input id="pplayers" type="number" min="1" max="40" inputmode="numeric"></label>
+      <label>Coaches<select id="pcoaches"><option value="1">1</option><option value="2" selected>2</option><option value="3">3</option></select></label>
+      <label>Gym<select id="pgym"></select></label>
+      <label>Space<select id="pspace"><option value="full gym">Full gym</option><option value="half gym">Half gym</option></select></label>
+      <label class="wide">Focus (optional)<input id="pfocus" placeholder="e.g. 1v1 attacking, first touch"></label>
+      <label class="wide">Anything else (optional)<input id="pnotes" placeholder="e.g. two new kids, no goals this week"></label>
+      <button class="pri wide" id="pgo">Draft plan</button>
     </form>
     <p class="sub" id="pmsg" role="status"></p>
+    <div id="legend"></div>
     <div id="plans" data-live></div>
+    <details style="margin-top:26px"><summary><b>Gym profiles</b> <span class="sub">(plans never guess measurements)</span></summary><div id="gyms" data-live></div>
+      <div class="caprow" style="margin-top:10px"><input id="newgym" class="grow" placeholder="New gym name" aria-label="New gym name"><button id="addgym">Add gym</button></div></details>
   </section>
 
   <section id="v-notes" hidden>
@@ -261,7 +289,7 @@ const tag=a=>`<span class="tag ${area(a)}">${AREAS[area(a)]}</span>`;
 const safeUrl=u=>/^https:\/\//.test(u||'')?u:'';
 const H=48, START=6, END=24;
 
-const S={items:[],events:[],needs:[],memory:[],pgames:null,pinv:[],plans:[],cgroups:null,mq:'',brief:null,day:today(),narea:'all',carea:'auto',q:'',got:{}};
+const S={items:[],events:[],needs:[],memory:[],pgames:null,pinv:[],plans:[],cgroups:null,gyms:[],philo:null,mq:'',brief:null,day:today(),narea:'all',carea:'auto',q:'',got:{}};
 let db=null,sample=null,view='today',pending=false;
 
 /* toast with undo */
@@ -501,45 +529,132 @@ function renderPadel(){
 }
 
 /* ---------- cfc session plans ---------- */
-const BK={warmup:'Warm-up',drill:'Drill',game:'Game'};
+/* Diagrams: {w,h,scale,items:[{t:'p',team:'a'|'b'|'n',x,y,label}|{t:'c',x,y,label}|{t:'ball',x,y}|{t:'cone',x,y}|{t:'goal',x,y,side:'l'|'r'|'t'|'b'}|{t:'gate',x,y,dir:'v'|'h'}|{t:'zone',x,y,w,h,label}|{t:'line',x1,y1,x2,y2}],arrows:[{t:'run'|'pass'|'dribble',pts:[[x,y],...]}]} */
+const DCOL={a:'#1f6fd1',b:'#e0702a',n:'#7a7f7c'};
+const num=(v,d=0)=>Number.isFinite(Number(v))?Number(v):d;
+function wavy(p){let s=`M${p[0][0]} ${p[0][1]}`;for(let i=1;i<p.length;i++){const[a,b]=[p[i-1],p[i]],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,n=Math.max(2,Math.round(L/2.2)),nx=-dy/L,ny=dx/L;for(let k=1;k<=n;k++){const f=k/n,o=k===n?0:(k%2?0.9:-0.9);s+=` L${(a[0]+dx*f+nx*o).toFixed(1)} ${(a[1]+dy*f+ny*o).toFixed(1)}`}}return s}
+function diagram(d){
+  if(!d||!Array.isArray(d.items))return '';
+  const W=Math.min(Math.max(num(d.w,100),10),200),Hh=Math.min(Math.max(num(d.h,60),10),200),P=3,cx=v=>Math.min(Math.max(num(v),0),W),cy=v=>Math.min(Math.max(num(v),0),Hh);
+  let g=`<rect x="0" y="0" width="${W}" height="${Hh}" fill="var(--court)" stroke="var(--ink)" stroke-width=".6" rx="1"/>`,top='';
+  for(const it of d.items){const x=cx(it.x),y=cy(it.y);
+    if(it.t==='zone')g+=`<rect x="${x}" y="${y}" width="${Math.min(num(it.w),W-x)}" height="${Math.min(num(it.h),Hh-y)}" fill="none" stroke="var(--mute)" stroke-width=".5" stroke-dasharray="1.6 1.2"/>${it.label?`<text x="${x+1.2}" y="${y+3.6}" class="dl">${esc(it.label)}</text>`:''}`;
+    else if(it.t==='line')g+=`<line x1="${cx(it.x1)}" y1="${cy(it.y1)}" x2="${cx(it.x2)}" y2="${cy(it.y2)}" stroke="var(--ink)" stroke-width=".5"/>`;
+    else if(it.t==='goal'){const v=it.side==='l'||it.side==='r'||!it.side;g+=v?`<rect x="${x-1}" y="${y-4}" width="2" height="8" fill="var(--bg)" stroke="var(--ink)" stroke-width=".8"/>`:`<rect x="${x-4}" y="${y-1}" width="8" height="2" fill="var(--bg)" stroke="var(--ink)" stroke-width=".8"/>`}
+    else if(it.t==='gate'){const h=it.dir==='h';top+=h?`<path d="M${x-2.2} ${y+1}l1-2l1 2zM${x+0.2} ${y+1}l1-2l1 2z" fill="#f0a020"/><line x1="${x-1.2}" y1="${y}" x2="${x+1.2}" y2="${y}" stroke="#f0a020" stroke-width=".3" stroke-dasharray=".6 .6"/>`:`<path d="M${x-1} ${y-1.2}l1-2l1 2zM${x-1} ${y+3.2}l1-2l1 2z" fill="#f0a020"/><line x1="${x}" y1="${y-1.2}" x2="${x}" y2="${y+1.2}" stroke="#f0a020" stroke-width=".3" stroke-dasharray=".6 .6"/>`}
+    else if(it.t==='cone')top+=`<path d="M${x-1} ${y+0.9}l1-2l1 2z" fill="#f0a020"/>`;}
+  for(const a of (d.arrows||[])){const p=(a.pts||[]).map(q=>[cx(q[0]),cy(q[1])]);if(p.length<2)continue;
+    const st=a.t==='pass'?'stroke="var(--ink)" stroke-width=".55"':a.t==='dribble'?'stroke="var(--ink)" stroke-width=".45"':'stroke="var(--ink)" stroke-width=".5" stroke-dasharray="1.4 1"';
+    const path=a.t==='dribble'?wavy(p):'M'+p.map(q=>q.join(' ')).join(' L');
+    g+=`<path d="${path}" fill="none" ${st} marker-end="url(#ah)"/>`}
+  g+=top;
+  for(const it of d.items){const x=cx(it.x),y=cy(it.y);
+    if(it.t==='p')g+=`<circle cx="${x}" cy="${y}" r="1.9" fill="${DCOL[it.team]||DCOL.a}"/>${it.label?`<text x="${x}" y="${y+0.95}" class="dp">${esc(String(it.label).slice(0,2))}</text>`:''}`;
+    else if(it.t==='c')g+=`<rect x="${x-1.8}" y="${y-1.8}" width="3.6" height="3.6" fill="var(--ink)"/><text x="${x}" y="${y+0.95}" class="dp" fill="var(--bg)">${esc(String(it.label||'C').slice(0,2))}</text>`;
+    else if(it.t==='ball')g+=`<circle cx="${x}" cy="${y}" r=".9" fill="#fff" stroke="#111" stroke-width=".35"/>`;}
+  return `<figure class="dg"><svg viewBox="${-P} ${-P} ${W+2*P} ${Hh+2*P}" role="img" aria-label="Diagram"><defs><marker id="ah" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0L6 3L0 6z" fill="var(--ink)"/></marker></defs>${g}</svg><figcaption class="sub">${esc(d.scale||'Not to scale: relative layout')}</figcaption></figure>`;
+}
+const LEGEND=`<p class="legend sub"><span><svg viewBox="0 0 6 6" width="14"><circle cx="3" cy="3" r="2.6" fill="${DCOL.a}"/></svg>Team A</span><span><svg viewBox="0 0 6 6" width="14"><circle cx="3" cy="3" r="2.6" fill="${DCOL.b}"/></svg>Team B / defender</span><span><svg viewBox="0 0 6 6" width="14"><rect x=".5" y=".5" width="5" height="5" fill="currentColor"/></svg>Coach</span><span><svg viewBox="0 0 6 6" width="14"><circle cx="3" cy="3" r="2" fill="#fff" stroke="#111" stroke-width=".7"/></svg>Ball</span><span><svg viewBox="0 0 6 6" width="14"><path d="M1 5l2-4l2 4z" fill="#f0a020"/></svg>Cone</span><span><svg viewBox="0 0 16 6" width="30"><path d="M0 3L13 3" stroke="currentColor" stroke-dasharray="2 1.5"/></svg>Run</span><span><svg viewBox="0 0 16 6" width="30"><path d="M0 3L13 3" stroke="currentColor"/></svg>Pass</span><span><svg viewBox="0 0 16 6" width="30"><path d="M0 3L2 1.6L4 4.4L6 1.6L8 4.4L10 1.6L13 3" fill="none" stroke="currentColor" stroke-width=".8"/></svg>Dribble</span></p>`;
+
+const ABIL={beginner:'Beginner',intermediate:'Intermediate',advanced:'Advanced',mixed:'Mixed ability'};
 const groups=()=>Array.isArray(S.cgroups?.groups)?S.cgroups.groups:[];
 const gLabel=g=>`${g.day} ${fmtTime(g.start)}${g.name?' · '+g.name:''} · ${g.ages}`;
+const clock=(start,min)=>{if(!isTime(start))return min+"'";const[h,m]=start.split(':').map(Number);const t=h*60+m+min;return fmtTime(pad(Math.floor(t/60)%24)+':'+pad(t%60))};
 function nextDate(day){const d=new Date(),want=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].indexOf(day);if(want<0)return today();d.setDate(d.getDate()+((want-d.getDay()+7)%7));return ymd(d)}
-function planTotal(p){return (p.blocks||[]).reduce((a,b)=>a+(Number(b.minutes)||0),0)}
+function gymFor(name){const n=String(name||'').toLowerCase();return S.gyms.find(x=>x.name&&(n.includes(x.name.toLowerCase().split(' ')[0])||x.name.toLowerCase().includes(n.split(' ')[0])))}
+function gymKnown(g){return g&&[g.usableLength,g.usableWidth].every(v=>Number(v)>0)}
+function checkPlan(p){const e=[],ex=p.exercises||[];let t=0;
+  ex.forEach((x,i)=>{if(num(x.from)!==t)e.push(`Exercise ${i+1} should start at minute ${t}, not ${x.from}.`);if(num(x.to)-num(x.from)!==num(x.minutes))e.push(`Exercise ${i+1}: from/to don't match its ${x.minutes} minutes.`);t=num(x.to);
+    const c=(x.coaching||[]).length;if(c<2||c>4)e.push(`Exercise ${i+1} needs 2 to 4 coaching points (has ${c}).`);if(!x.easier||!x.harder)e.push(`Exercise ${i+1} needs an easier and a harder variation.`);if(!x.diagram||!(x.diagram.items||[]).length)e.push(`Exercise ${i+1} needs a diagram.`)});
+  const tr=num(p.trainingMinutes,35),mm=num(p.match?.minutes,25);
+  if(t!==tr)e.push(`Exercises add up to ${t} minutes; training must be ${tr}.`);
+  if(tr+mm!==num(p.duration,60))e.push(`Training ${tr} + matches ${mm} must equal the ${p.duration||60}-minute session.`);
+  if(!p.match||!p.match.diagram)e.push('Match play needs a pitch layout diagram.');
+  return e}
+
+function planCard(p){
+  const ex=p.exercises||[],m=p.match||{},r=p.review||{},issues=checkPlan(p),st=p.start;
+  const li=(a)=>(a||[]).filter(Boolean).map(x=>`<li>${esc(x)}</li>`).join('');
+  return `<details class="plan" data-pid="${esc(p.id)}"${p.id===S.openPlan?' open':''}><summary><b>${p.date?esc(fmtDay(p.date)):''}${st?' '+fmtTime(st):''} · ${esc(p.ages||'')} ${esc(ABIL[p.ability]||'')}</b><br><span class="sub">${esc(p.objective||p.theme||'')}</span> <span class="tag cfc">${esc(p.status||'draft')}</span></summary>
+  ${issues.length?`<p class="bad">Needs fixing: ${issues.map(esc).join(' ')}</p>`:''}
+  <dl class="ov"><dt>Group</dt><dd>${esc(p.group||'')} · ${esc(p.ages||'')} · ${esc(ABIL[p.ability]||p.ability||'')}</dd><dt>Players</dt><dd>${esc(p.players??'?')} expected · ${esc(p.coaches??'?')} coach${p.coaches==1?'':'es'}</dd><dt>Gym</dt><dd>${esc(p.gym||'')}${p.space?' · '+esc(p.space):''}</dd><dt>Duration</dt><dd>${esc(p.duration||60)} min: ${esc(p.trainingMinutes||35)} training + ${esc(m.minutes||25)} matches</dd><dt>Objective</dt><dd>${esc(p.objective||'')}${p.secondary?`<br><span class="sub">Also: ${esc(p.secondary)}</span>`:''}</dd>${(p.pillars||[]).length?`<dt>Pillars</dt><dd>${p.pillars.map(esc).join(', ')}</dd>`:''}<dt>Bring</dt><dd>${(p.equipment||[]).map(esc).join(', ')}</dd></dl>
+  ${(p.assumptions||[]).length||(p.concerns||[]).length?`<div class="note">${(p.assumptions||[]).length?`<b>Assumed</b><ul>${li(p.assumptions)}</ul>`:''}${(p.concerns||[]).length?`<b>Coach's note</b><ul>${li(p.concerns)}</ul>`:''}</div>`:''}
+  ${ex.map((x,i)=>`<section class="ex"><h3><span class="tm">${clock(st,num(x.from))}–${clock(st,num(x.to))} · ${esc(x.minutes)} min</span>${i+1}. ${esc(x.name)}</h3>${diagram(x.diagram)}
+    <p class="sub">${esc(x.players||'')}${x.area?' · '+esc(x.area):''}${x.equipment?' · '+esc(x.equipment):''}</p>
+    <p><b>Set-up:</b> ${esc(x.setup||'')}</p><p><b>How:</b> ${esc(x.how||'')}</p>
+    <b>Coaching points</b><ul>${li(x.coaching)}</ul>${(x.questions||[]).length?`<b>Ask</b><ul>${li(x.questions)}</ul>`:''}
+    <p><b>Easier:</b> ${esc(x.easier||'')}</p><p><b>Harder:</b> ${esc(x.harder||'')}</p>${x.numbers?`<p><b>If numbers change:</b> ${esc(x.numbers)}</p>`:''}</section>`).join('')}
+  <section class="ex"><h3><span class="tm">${clock(st,num(p.trainingMinutes,35))}–${clock(st,num(p.trainingMinutes,35)+num(m.minutes,25))} · ${esc(m.minutes||25)} min</span>Matches</h3>${diagram(m.diagram)}
+    <p><b>Format:</b> ${esc(m.format||'')}</p><p><b>Pitches:</b> ${esc(m.layout||'')}</p>${m.rotation?`<p><b>Rotation:</b> ${esc(m.rotation)}</p>`:''}<p><b>Emphasis:</b> ${esc(m.emphasis||'')}</p>${m.numbers?`<p><b>If numbers change:</b> ${esc(m.numbers)}</p>`:''}</section>
+  <form class="rev" data-f="review"><h3>After the session</h3>
+    <label>Actual attendance<input name="attendance" inputmode="numeric" value="${esc(r.attendance??'')}"></label>
+    <label>Exercises completed<input name="completed" value="${esc(r.completed||'')}" placeholder="e.g. all, skipped 3"></label>
+    <label>Changes made during training<textarea name="changes" rows="2">${esc(r.changes||'')}</textarea></label>
+    <label>What worked<textarea name="worked" rows="2">${esc(r.worked||'')}</textarea></label>
+    <label>What needs improvement<textarea name="improve" rows="2">${esc(r.improve||'')}</textarea></label>
+    <label>Focus for next session<input name="next" value="${esc(r.next||'')}"></label>
+    <div class="acts"><button type="button" class="del" data-f="pdel">Delete plan</button>${p.status!=='ready'?'<button type="button" data-f="ready">Mark ready</button>':''}<button class="pri">Save review</button></div></form></details>`}
+
+function gymCard(g){const f=(k,l,t='text')=>`<label>${l}<input name="${k}" ${t==='number'?'inputmode="decimal"':''} value="${esc(g[k]??'')}"></label>`;
+  return `<form class="gym" data-gid="${esc(g.id)}"><h3>${esc(g.name)}${gymKnown(g)?'':' <span class="sub">· measurements missing</span>'}</h3>
+  <div class="two">${f('fullLength','Full gym length (m)','number')}${f('fullWidth','Full gym width (m)','number')}${f('usableLength','Usable length (m)','number')}${f('usableWidth','Usable width (m)','number')}${f('halfLength','Half-gym length (m)','number')}${f('halfWidth','Half-gym width (m)','number')}</div>
+  ${f('markings','Court markings')}${f('goals','Goals and sizes')}${f('equipment','Equipment there')}${f('maxPlayers','Max comfortable players','number')}${f('restrictions','Restrictions (walls, stage, other groups)')}${f('photoUrl','Photo or floor plan link (https)')}
+  <div class="acts"><button class="pri">Save gym</button></div></form>`}
+
 function renderCfc(){
+  if(!$('#legend').innerHTML)$('#legend').innerHTML=LEGEND;
   const sel=$('#pgroup'),gs=groups();
-  if(sel.dataset.n!==String(gs.length)){sel.dataset.n=gs.length;sel.innerHTML=gs.length?gs.map((g,i)=>`<option value="${i}">${esc(gLabel(g))}</option>`).join(''):'<option value="">No classes loaded yet</option>';if(gs.length&&!$('#pdate').value)$('#pdate').value=nextDate(gs[0].day)}
-  $('#pgo').disabled=!sample||!gs.length;
-  if(!sample)$('#pmsg').textContent='Drafting needs Claude: open Yamhub from claude.ai. Plans Cowork writes still show below.';
+  if(sel.dataset.n!==String(gs.length)){sel.dataset.n=gs.length;sel.innerHTML=gs.map((g,i)=>`<option value="${i}">${esc(gLabel(g))}</option>`).join('')+'<option value="x">Other / one-off</option>';if(gs.length)pickGroup()}
+  const gsel=$('#pgym');if(gsel.dataset.n!==String(S.gyms.length)){gsel.dataset.n=S.gyms.length;const v=gsel.value;gsel.innerHTML=S.gyms.map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('');if(v)gsel.value=v;else pickGroup()}
+  $('#pgo').disabled=!sample;
+  if(!sample)$('#pmsg').textContent='Drafting needs Claude: open Yamhub from claude.ai. Plans written in chat still show below.';
+  $('#philo').textContent=S.philo?.text||'Not saved yet.';
   if(!S.got.plans){$('#plans').innerHTML='<p class="empty">Loading…</p>';return}
-  const t=today(),up=S.plans.filter(p=>(p.date||'')>=t).sort((a,b)=>(a.date+a.start).localeCompare(b.date+b.start)),past=S.plans.filter(p=>(p.date||'')<t).sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,12);
-  const card=p=>{const tot=planTotal(p);return `<details class="panel" data-pid="${esc(p.id)}" style="border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:10px 0"${p.id===S.openPlan?' open':''}><summary><b>${p.date?esc(fmtDay(p.date)):''} · ${esc(p.group||'')}</b> <span class="sub">${esc(p.theme||'')}</span> <span class="tag cfc">${esc(p.status||'draft')}</span></summary>
-    ${tot!==60?`<p class="sub" style="color:var(--red)">Blocks add up to ${tot} min, not 60.</p>`:''}
-    ${(p.blocks||[]).map(b=>`<h3>${esc(b.minutes)} min · ${esc(BK[b.kind]||b.kind||'')}: ${esc(b.name)}</h3>${b.setup?`<p><b>Set-up:</b> ${esc(b.setup)}</p>`:''}${b.how?`<p><b>How:</b> ${esc(b.how)}</p>`:''}${(b.coaching||[]).length?`<p><b>Coach:</b> ${b.coaching.map(esc).join(' · ')}</p>`:''}${(b.progressions||[]).length?`<p><b>Progress:</b> ${b.progressions.map((x,i)=>(i+1)+'. '+esc(x)).join(' ')}</p>`:''}`).join('')}
-    ${(p.equipment||[]).length?`<p class="sub"><b>Bring:</b> ${p.equipment.map(esc).join(', ')}</p>`:''}${p.helper?`<p class="sub"><b>Helper:</b> ${esc(p.helper)}</p>`:''}
-    <label class="sub" style="display:grid;gap:4px;margin-top:8px">How did it go? (Claude learns from this)<textarea data-f="feedback" rows="2">${esc(p.feedback||'')}</textarea></label>
-    <div class="acts"><button class="del" data-f="pdel">Delete</button>${p.status!=='ready'?'<button data-f="ready">Mark ready</button>':''}${p.status!=='used'?'<button data-f="used">Used it</button>':''}</div></details>`};
-  $('#plans').innerHTML=(up.length?up.map(card).join(''):'<p class="empty">No upcoming plans. Draft one above.</p>')+(past.length?`<h2 style="margin-top:22px">Past plans</h2>`+past.map(card).join(''):'');
+  const t=today(),up=S.plans.filter(p=>(p.date||'')>=t).sort((a,b)=>(a.date+(a.start||'')).localeCompare(b.date+(b.start||''))),past=S.plans.filter(p=>(p.date||'')<t).sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,15);
+  $('#plans').innerHTML=(up.length?up.map(planCard).join(''):'<p class="empty">No upcoming plans. Draft one above.</p>')+(past.length?'<h2 style="margin-top:22px">Past sessions</h2>'+past.map(planCard).join(''):'');
+  $('#gyms').innerHTML=S.gyms.map(gymCard).join('')||'<p class="empty">No gyms saved.</p>';
 }
-$('#pgroup').addEventListener('change',e=>{const g=groups()[e.target.value];if(g)$('#pdate').value=nextDate(g.day)});
-$('#pform').addEventListener('submit',async e=>{e.preventDefault();const g=groups()[$('#pgroup').value];if(!g||!sample||!db)return;
-  const btn=$('#pgo');btn.disabled=true;$('#pmsg').textContent='Drafting…';
-  const facts=S.memory.filter(m=>m.area==='cfc'&&/session|plan|coach|business|drill/i.test(m.topic||'')).map(m=>m.text);
-  const recent=S.plans.filter(p=>p.groupKey===g.key).sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,4).map(p=>({date:p.date,theme:p.theme,drills:(p.blocks||[]).map(b=>b.name),feedback:p.feedback||''}));
-  const liked=S.plans.filter(p=>p.feedback).slice(-6).map(p=>({group:p.group,theme:p.theme,feedback:p.feedback}));
+function pickGroup(){const g=groups()[$('#pgroup').value];if(!g)return;$('#pdate').value=nextDate(g.day);$('#pages').value=g.ages;$('#pstart').value=g.start||'';
+  if(/beginner/i.test(g.name))$('#pabil').value='beginner';else if(/advanced|pre-spl/i.test(g.name))$('#pabil').value='advanced';else $('#pabil').value='mixed';
+  const gy=gymFor(g.place);if(gy)$('#pgym').value=gy.id}
+$('#pgroup').addEventListener('change',pickGroup);
+
+const PLAN_SCHEMA=`{"objective":string,"secondary":string,"pillars":["Confidence"|"Intelligence"|"Creativity"],"assumptions":[strings],"concerns":[strings: where you challenge the request or flag a weakness, else empty],"equipment":[strings],
+"exercises":[{"name":string,"from":minute,"to":minute,"minutes":number,"players":"e.g. 12 players, 6 per coach","area":"relative size, e.g. half gym, or metres only if the gym profile gives them","equipment":string,"setup":string,"how":"2-3 short sentences","coaching":[2 to 4 short points],"questions":[1-2 questions to ask players],"easier":string,"harder":string,"numbers":"how to adjust for 8, 10, 14 players","diagram":DIAGRAM}],
+"match":{"minutes":25,"format":"e.g. 3v3 on two pitches","layout":string,"rotation":string,"emphasis":string,"numbers":string,"diagram":DIAGRAM},
+"check":[one short line per Final Quality Check question, saying how the plan meets it]}
+DIAGRAM = {"w":100,"h":60 (whole gym; use w 50 for one half),"scale":"Not to scale: relative layout" unless real gym metres are known,"items":[{"t":"p","team":"a"|"b"|"n","x":n,"y":n,"label":"1-2 chars optional"},{"t":"c","x":n,"y":n},{"t":"ball","x":n,"y":n},{"t":"cone","x":n,"y":n},{"t":"gate","x":n,"y":n,"dir":"v"|"h"},{"t":"goal","x":n,"y":n,"side":"l"|"r"|"t"|"b"},{"t":"zone","x":left,"y":top,"w":n,"h":n,"label":string},{"t":"line","x1":n,"y1":n,"x2":n,"y2":n}],"arrows":[{"t":"run"|"pass"|"dribble","pts":[[x,y],[x,y]]}]}
+Coordinates are inside 0..w and 0..h. Draw every player who is in the exercise at their real start position, the balls, cones, gates, goals, the playing area (zone), and 2-5 arrows showing the key movement. The diagram must match the written set-up exactly (same number of players, same gates/goals, same areas).`;
+
+$('#pform').addEventListener('submit',async e=>{e.preventDefault();if(!sample||!db)return;
+  const gi=$('#pgroup').value,g=groups()[gi]||{key:'oneoff',day:'',start:$('#pstart').value,name:'One-off',ages:$('#pages').value,place:''},gym=S.gyms.find(x=>x.id===$('#pgym').value);
+  const inp={date:$('#pdate').value||today(),start:$('#pstart').value||g.start||'',ages:$('#pages').value.trim()||g.ages,ability:$('#pabil').value,players:Number($('#pplayers').value)||null,coaches:Number($('#pcoaches').value)||1,space:$('#pspace').value,focus:$('#pfocus').value.trim(),notes:$('#pnotes').value.trim()};
+  if(!inp.players){$('#pmsg').textContent='How many players do you expect?';$('#pplayers').focus();return}
+  const btn=$('#pgo');btn.disabled=true;$('#pmsg').textContent='Drafting… (about a minute)';
+  const hist=S.plans.filter(p=>p.groupKey===g.key||(p.ages===inp.ages&&p.ability===inp.ability)).sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,5).map(p=>({date:p.date,objective:p.objective,exercises:(p.exercises||[]).map(x=>x.name),review:p.review||null}));
+  const facts=S.memory.filter(m=>m.area==='cfc'&&/session|plan|coach/i.test(m.topic||'')).map(m=>m.text);
+  const ctx=`You are CFC's Technical Director: an experienced futsal development coach who follows the founder's framework below exactly.\n\n=== FOUNDER FRAMEWORK ===\n${S.philo?.text||''}\n=== END ===\n\nOther saved notes:\n${facts.map(f=>'- '+f).join('\n')}\n\nSession request:\n${JSON.stringify({...inp,group:g.name?gLabel(g):'one-off',venue:gym?gym.name:g.place})}\nGym profile (null = unknown; never invent measurements, use relative layouts and say so in assumptions): ${JSON.stringify(gym?{name:gym.name,fullLength:gym.fullLength,fullWidth:gym.fullWidth,usableLength:gym.usableLength,usableWidth:gym.usableWidth,halfLength:gym.halfLength,halfWidth:gym.halfWidth,markings:gym.markings,goals:gym.goals,equipment:gym.equipment,maxPlayers:gym.maxPlayers,restrictions:gym.restrictions}:null)}\nPrevious sessions for this group (review them; avoid needless repetition, repeat on purpose only to fix a weakness): ${JSON.stringify(hist)}\n\nWrite the session: 60 minutes, exercises cover minutes 0-35 back to back (from/to), then 25 minutes of matches. Prefer exercises that progress on the same set-up. If the focus asked for is weak for this age/ability, say why in concerns and adjust. Run the Final Quality Check yourself and fix anything that fails before answering.\nReturn JSON only, in this shape:\n${PLAN_SCHEMA}`;
   try{
-    const r=await sample.json(`You are the session planner for City Futsal Club, Yus's futsal training business in Vancouver. Players come once a week for supplemental training that helps their soccer careers. Yus coaches every session, usually with one helper.\nWhat Yus has said about sessions:\n${facts.map(f=>'- '+f).join('\n')}\n\nClass: ${gLabel(g)}, ${g.place}, up to ${g.max} players.\nFocus asked for: ${$('#pfocus').value.trim()||'pick one that fits the age and does not repeat recent sessions'}.\nRecent sessions for this class (do not repeat the same focus or drills): ${JSON.stringify(recent)}\nFeedback Yus gave on past plans: ${JSON.stringify(liked)}\n\nWrite a 1-hour indoor futsal session (gym, futsal ball, cones, pinnies, small goals) for these ages. Blocks must add up to exactly 60 minutes and the last block must be 25 minutes of game time (kind "game"). Before that: a short active warm-up with the ball (kind "warmup"), then 1 or 2 drills (kind "drill") that build toward the focus, each with 2-3 progressions from easy to game-like. Keep every player moving, short lines, lots of touches. Use the helper. Plain coach language, short sentences.\nReturn JSON only: {"theme":string,"blocks":[{"kind":"warmup"|"drill"|"game","name":string,"minutes":number,"setup":string,"how":string,"coaching":[up to 3 short coaching points],"progressions":[strings]}],"equipment":[strings],"helper":"what the helper does, one sentence"}`,{modelTier:'default'});
-    const blocks=(r.blocks||[]).filter(b=>b&&b.name).map(b=>({kind:['warmup','drill','game'].includes(b.kind)?b.kind:'drill',name:String(b.name),minutes:Number(b.minutes)||0,setup:String(b.setup||''),how:String(b.how||''),coaching:(b.coaching||[]).map(String).slice(0,4),progressions:(b.progressions||[]).map(String).slice(0,4)}));
-    if(!blocks.length)throw new Error('empty plan');
-    const ref=await db.collection('plans').add({area:'cfc',date:$('#pdate').value||nextDate(g.day),start:g.start,group:gLabel(g),groupKey:g.key,ages:g.ages,theme:String(r.theme||$('#pfocus').value||''),blocks,equipment:(r.equipment||[]).map(String),helper:String(r.helper||''),status:'draft',feedback:'',source:'app',created:Date.now()});
-    S.openPlan=ref.id;$('#pmsg').textContent='Drafted. Open it below.';$('#pfocus').value='';
-  }catch(x){$('#pmsg').textContent='Could not draft: '+x.message}
+    let r=await sample.json(ctx,{modelTier:'complex'});
+    const mk=r=>({area:'cfc',date:inp.date,start:inp.start,group:g.name?gLabel(g):'One-off',groupKey:g.key,ages:inp.ages,ability:inp.ability,players:inp.players,coaches:inp.coaches,gym:gym?gym.name:g.place||'',gymId:gym?gym.id:'',space:inp.space,duration:60,trainingMinutes:35,objective:String(r.objective||''),secondary:String(r.secondary||''),pillars:(r.pillars||[]).map(String),assumptions:(r.assumptions||[]).map(String),concerns:(r.concerns||[]).map(String),equipment:(r.equipment||[]).map(String),exercises:Array.isArray(r.exercises)?r.exercises:[],match:r.match||{},check:(r.check||[]).map(String),focus:inp.focus,status:'draft',review:{},source:'app',created:Date.now()});
+    let plan=mk(r),errs=checkPlan(plan);
+    if(errs.length){$('#pmsg').textContent='Fixing a few things…';r=await sample.json([{role:'user',content:ctx},{role:'assistant',content:JSON.stringify(r)},{role:'user',content:'These checks failed: '+errs.join(' ')+' Return the corrected full JSON only.'}],{modelTier:'complex'});plan=mk(r);errs=checkPlan(plan)}
+    const ref=await db.collection('plans').add(plan);S.openPlan=ref.id;
+    $('#pmsg').textContent=errs.length?'Drafted, but some checks still fail (shown on the plan).':'Drafted. It is open below.';$('#pfocus').value='';$('#pnotes').value='';
+  }catch(x){$('#pmsg').textContent='Could not draft: '+(x.message||x.code)}
   btn.disabled=false;render()});
-$('#plans').addEventListener('change',async e=>{const d=e.target.closest('[data-pid]');if(!d||e.target.dataset.f!=='feedback'||!db)return;
-  try{await db.doc('plans/'+d.dataset.pid).update({feedback:e.target.value.trim(),feedbackAt:Date.now()});toast('Saved')}catch(x){warn('Could not save: '+x.message)}});
-$('#plans').addEventListener('toggle',e=>{const d=e.target.closest&&e.target.closest('[data-pid]');if(d&&d.open)S.openPlan=d.dataset.pid},true);
-$('#plans').addEventListener('click',async e=>{const f=e.target.dataset.f,d=e.target.closest('[data-pid]');if(!d||!db||!['ready','used','pdel'].includes(f))return;const id=d.dataset.pid;
-  try{if(f==='pdel'){const it=S.plans.find(x=>x.id===id),old={...it};delete old.id;await db.doc('plans/'+id).delete();toast('Deleted',()=>db.doc('plans/'+id).set(old))}else await db.doc('plans/'+id).update({status:f})}catch(x){warn('Could not save: '+x.message)}});
+$('#plans').addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.pid&&d.open)S.openPlan=d.dataset.pid},true);
+$('#plans').addEventListener('submit',async e=>{e.preventDefault();const d=e.target.closest('[data-pid]');if(!d||!db)return;const fd=Object.fromEntries(new FormData(e.target));
+  const review={...fd,attendance:fd.attendance?Number(fd.attendance)||fd.attendance:null,savedAt:Date.now()};
+  try{await db.doc('plans/'+d.dataset.pid).update({review,status:'used'});toast('Review saved')}catch(x){warn('Could not save: '+x.message)}});
+$('#plans').addEventListener('click',async e=>{const f=e.target.dataset.f,d=e.target.closest('[data-pid]');if(!d||!db||!['ready','pdel'].includes(f))return;const id=d.dataset.pid;
+  try{if(f==='pdel'){const it=S.plans.find(x=>x.id===id),old={...it};delete old.id;await db.doc('plans/'+id).delete();toast('Deleted',()=>db.doc('plans/'+id).set(old))}else await db.doc('plans/'+id).update({status:'ready'})}catch(x){warn('Could not save: '+x.message)}});
+$('#gyms').addEventListener('submit',async e=>{e.preventDefault();const id=e.target.dataset.gid;if(!id||!db)return;const fd=Object.fromEntries(new FormData(e.target)),o={};
+  for(const[k,v]of Object.entries(fd)){const s=String(v).trim();o[k]=/Length|Width|maxPlayers/.test(k)?(s===''?null:(Number(s)||null)):(k==='photoUrl'?safeUrl(s):s)}
+  try{await db.doc('gyms/'+id).update({...o,updated:Date.now()});toast('Gym saved')}catch(x){warn('Could not save: '+x.message)}});
+$('#addgym').addEventListener('click',async()=>{const name=$('#newgym').value.trim();if(!name||!db)return;
+  const id=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'gym';
+  try{await db.doc('gyms/'+id).set({name,fullLength:null,fullWidth:null,usableLength:null,usableWidth:null,halfLength:null,halfWidth:null,markings:'',goals:'',equipment:'',maxPlayers:null,restrictions:'',photoUrl:'',updated:Date.now()});$('#newgym').value=''}catch(x){warn('Could not save: '+x.message)}});
 
 /* ---------- memory ---------- */
 const MAREAS={...AREAS,general:'General'};
@@ -576,6 +691,8 @@ const lt=setTimeout(()=>{if(!(S.got.items&&S.got.events))warn("Can't reach your 
   db.doc('padel/games').onSnapshot(s=>{S.pgames=s.exists?s.data():null;if(!s.metadata.fromCache)S.got.pgames=1;render()},()=>{S.got.pgames=1;render()});
   db.collection('invites').where('sentAt','>=',new Date(Date.now()-2*864e5).toISOString()).onSnapshot(s=>{S.pinv=s.docs.map(d=>({...d.data(),id:d.id}));got('pinv')(s);render()},fail('invites'));
   db.collection('plans').where('date','>=',addDays(today(),-120)).onSnapshot(s=>{S.plans=s.docs.map(d=>({...d.data(),id:d.id}));got('plans')(s);render()},fail('plans'));
+  db.collection('gyms').onSnapshot(s=>{S.gyms=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>String(a.name).localeCompare(String(b.name)));render()},()=>{});
+  db.doc('cfc/philosophy').onSnapshot(s=>{S.philo=s.exists?s.data():null;render()},()=>{});
   db.doc('cfc/groups').onSnapshot(s=>{S.cgroups=s.exists?s.data():null;render()},()=>{});
   db.collection('memory').onSnapshot(s=>{S.memory=s.docs.map(d=>({...d.data(),id:d.id}));got('memory')(s);render()},fail('memory'));
   db.doc('briefs/'+today()).onSnapshot(s=>{S.brief=s.exists?s.data():null;render()},()=>{});

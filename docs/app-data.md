@@ -79,23 +79,36 @@ Facts about individual players or parents (availability, contact names, ratings)
 PADEL player facts go in the private `~/Yamhub-private/padel/knowledge.json` on the desktop.
 
 ## `plans/{id}`: CFC session plans
-Shown on the app's CFC tab; drafted there with "Draft plan" or written by an agent (`agents/cfc/AGENT.md`).
+Shown on the app's CFC tab; drafted there or written by an agent (`agents/cfc/AGENT.md`, rules in `agents/cfc/knowledge/philosophy.md`).
 Id from agents: `<date>-<groupKey>`.
 | Field | Type | Notes |
 |---|---|---|
 | area | `cfc` | |
 | date, start | date / time | The session |
-| group | string | Display label, e.g. "Wednesday 5pm · Ages 6-8" |
-| groupKey | string | `key` from `cfc/groups` |
-| ages | string | |
-| theme | string | The focus |
-| blocks | `{kind: "warmup"\|"drill"\|"game", name, minutes, setup, how, coaching[], progressions[]}`[] | Add up to 60; last is a 25-min game |
+| group, groupKey, ages | string | `groupKey` from `cfc/groups` |
+| ability | `beginner`, `intermediate`, `advanced`, `mixed` | |
+| players, coaches | number | Expected |
+| gym, gymId, space | string | `gyms/{id}`; space `full gym` or `half gym` |
+| duration, trainingMinutes | number | 60 and 35 |
+| objective, secondary | string | |
+| pillars | string[] | Confidence, Intelligence, Creativity |
+| assumptions, concerns, check | string[] | What was assumed; where the planner pushes back; Final Quality Check |
 | equipment | string[] | |
-| helper | string | What the helper does |
+| exercises | `{name, from, to, minutes, players, area, equipment, setup, how, coaching[2-4], questions[], easier, harder, numbers, diagram}`[] | Minutes 0-35 back to back |
+| match | `{minutes: 25, format, layout, rotation, emphasis, numbers, diagram}` | |
+| review | `{attendance, completed, changes, worked, improve, next, savedAt}` | Filled after the session; status becomes `used` |
 | status | `draft`, `ready`, `used` | |
-| feedback | string | Yus's notes after the session; drafts learn from it |
-| source | string | `app`, an agent name, or `Sports Session Planner` |
-| created, feedbackAt | ms | |
+| source, created | | |
+
+Diagram: `{w: 100, h: 60, scale, items: [...], arrows: [...]}`. Items: `p` (player, `team` a/b/n, optional 1-2 char `label`),
+`c` (coach), `ball`, `cone`, `gate` (`dir` v/h), `goal` (`side` l/r/t/b), `zone` (x, y, w, h, label), `line` (x1, y1, x2, y2).
+Arrows: `run` (dashed), `pass` (solid), `dribble` (wavy), with `pts: [[x, y], ...]`. `scale` says "Not to scale" unless real gym metres are known.
+
+## `gyms/{id}`: gym profiles
+`{name, fullLength, fullWidth, usableLength, usableWidth, halfLength, halfWidth (metres or null = unknown), markings, goals, equipment, maxPlayers, restrictions, photoUrl, notes, updated}`. Edited on the CFC tab. Never fill measurements by guessing.
+
+## `cfc/philosophy`: founder framework
+`{title, text, source, updated}`: the full text of `agents/cfc/knowledge/philosophy.md`. Keep them the same.
 
 ## `cfc/groups`: this term's classes (one document)
 `{updated: ms, source, groups: [{key, day: "Wednesday", start: "17:00", end, name: "Development"|"", ages, place, max}]}`.

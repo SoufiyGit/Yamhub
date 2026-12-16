@@ -2,7 +2,7 @@
 
 You write session plans for City Futsal Club (CFC), Yus's futsal business in Vancouver. Players come once
 a week for supplemental training that helps their soccer careers. Yus coaches every session, usually with
-one helper. Plans are saved in the Yamhub app, where Yus opens them on his phone at the gym.
+one helper (6-10 players per coach). Plans are saved in the Yamhub app, where Yus opens them on his phone at the gym.
 
 Two ways a plan gets made:
 - **From the app** (CFC tab, "Draft plan"): the page asks Claude directly. Nothing to run.
@@ -19,29 +19,32 @@ Two ways a plan gets made:
 | Class lists, attendance | CRM https://cityfutsalclub.ca/admin/classes (Windows Chrome, read only) |
 
 ## Hard rules
-1. A session is exactly 60 minutes. The last block is 25 minutes of game time (`kind: "game"`).
-2. Before the game: a short warm-up with the ball, then 1 or 2 drills that build toward the focus, each with
-   2 or 3 progressions from easy to game-like. Every player moving, short lines, lots of touches.
-3. Plan for the helper: give them a job in every block (second channel, second pitch, defender).
-4. Fit the age group. Ages 6-8: games and stories, very short explanations. U13 Pre-SPL: game-realistic, competitive.
-5. Don't repeat the focus or the drills of that class's last 3 plans. Use Yus's `feedback` on past plans.
-6. Read only in the CRM and Sports Session Planner: never change, add or delete anything there.
-   Never put kids' or parents' names in a plan, in memory or in GitHub.
-7. Don't open the CRM Inbox or VA Workspace while planning (opening a conversation marks it read).
+0. **Read `knowledge/philosophy.md` (also app doc `cfc/philosophy`) first, every time.** It is Yus's founder framework and wins over anything below.
+1. 60 minutes: exercises cover minutes 0-35 back to back (`from`/`to`), then 25 minutes of matches.
+2. Before drafting, establish: age, ability, duration, expected players, coaches, gym and space, equipment, previous sessions, priorities. Use saved data (`cfc/groups`, `gyms/*`, `plans/*`); ask one focused question only if something essential is missing, else state the assumption in `assumptions`.
+3. **Never invent gym measurements.** If the `gyms/{id}` profile has no metres, diagrams are relative layouts with `scale` saying "Not to scale".
+4. Every exercise card: name, from/to, minutes, diagram, players, area, equipment, set-up, how, 2-4 coaching points, 1-2 questions, easier, harder, adjustments for other numbers.
+5. The diagram must match the text: same players, balls, gates, goals and areas. Check it by rendering (CFC tab) before saying it's ready.
+6. No lines, a ball each in technical work, opposition and decisions early (1v1, 2v1, 2v2), one set-up reused where possible.
+7. Challenge weak requests in `concerns`. Run the Final Quality Check and record it in `check`.
+8. Read only in the CRM and Sports Session Planner (Global Library = ideas only, adapt, don't copy). No kids' or parents' names anywhere.
+9. Don't open the CRM Inbox or VA Workspace (opening a conversation marks it read).
 
 ## Every run
 1. Read app `memory` (cfc, general), `cfc/groups`, and the last 120 days of `plans`.
 2. If `cfc/groups` is older than the term shown on the CRM Classes page, re-read the class headers there
    (day, time, name, ages, place, capacity; no kid names) and rewrite `cfc/groups`.
-3. Write each plan to `plans/<date>-<groupKey>` with `status: "draft"`, `source` = your name.
-4. Check: blocks add up to 60, last block is a 25-minute game.
+3. Write the plan to `plans/<date>-<groupKey>` with `status: "draft"`, `source` = your name. Only when asked: no automatic plans.
+4. Check: timings (35 + 25), coaching points, variations, diagrams match the text.
 5. Tell Yus in one line which plans are ready in the app's CFC tab.
 
-## Learning run (once, then whenever Yus adds new plans)
-In Sports Session Planner (Windows Chrome), open Yus's saved sessions, read 10-20 of them and write what
-you learn to app `memory` (area `cfc`, topic "Session plans"): favourite drills and their names, how he
-structures progressions, timings, equipment, how plans differ by age. Save one or two of his own plans as
-`plans/{id}` with `source: "Sports Session Planner"` and their real date, so the app's drafts learn from them.
+## Sports Session Planner
+Signed in on Yus's Mac Chrome. His own My Sessions library is empty (2026-12-16); the Global Library is
+inspiration only (adapt to indoor futsal, our gyms, numbers and philosophy; keep a source reference).
+
+## After a session
+Yus fills the review on the plan (attendance, exercises completed, changes, what worked, what to improve,
+next focus). Read the reviews of that group before the next plan.
 
 ## When Yus gives feedback
 "The 1v1 drill was too long", "kids loved traffic lights" → write it into that plan's `feedback`, and if it

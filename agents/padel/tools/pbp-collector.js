@@ -17,9 +17,11 @@
  * Usage (in the PlaybyPoint tab's console or via Claude in Chrome):
  *   await yamhubCollect({ days: 2, roster: true, revenue: true, eventLinks })
  *     eventLinks: the app's memory/padel-event-links text, or {title: slug}; gives events their join link.
- *   await yamhubCollect({ days: 2, roster: true, history: true, revenue: false, eventLinks })
+ *   await yamhubCollect({ days: 2, roster: true, history: true, revenue: false, eventLinks, knowledge })
+ *     knowledge: the app doc padel/knowledge (its staff are never put on an invite list).
  *     history: also reads the last 90 days of bookings and event payments, so padel/roster gets each
- *     player's usual days and times, event history and upcoming bookings (for the app's invite list).
+ *     player's usual days and times, event history and upcoming bookings, and each game in padel/games
+ *     gets an `invite` list: the best players to ask, with phone numbers for the app's WhatsApp button.
  *   await yamhubFindPlayer("name or email")   find a player in the All Users report without its search box
  */
 (function () {
@@ -448,6 +450,8 @@
   window.yamhubCollect = async function yamhubCollect(opts) {
     const o = Object.assign({ days: 2, from: null, roster: true, history: false, lookbackDays: 90, maxRosterPages: 25, revenue: true, eventLinks: null }, opts || {});
     if (o.eventLinks) window.__yamhubEventLinks = o.eventLinks;
+    // Staff never go on an invite list: pass padel/knowledge.players (or {ids, names}).
+    if (o.knowledge) window.__yamhubStaff = staffFrom(o.knowledge);
     if (!/\/manage_bookings/.test(location.pathname)) throw new Error("Open the PlaybyPoint manager calendar first.");
     const facility = (location.pathname.match(/facilities\/([^/]+)/) || [])[1] || "";
     const from = o.from || vancouverToday();
@@ -532,6 +536,93 @@
     overlay(snapshot, summary);
     return { status: snapshot.status, summary, errors };
   };
+
+  /* ---------------- Who to invite (for the app's invite list) ---------------- */
+  // Ranks roster players for one open game or event. Uses rating only to pick (never shown in invites).
+  const DOWL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const BLOCKW = { morning: "mornings", afternoon: "afternoons", evening: "evenings", late: "late nights" };
+  const minsOf = (t) => { const [h, m] = String(t).split(":").map(Number); return h * 60 + m; };
+  const pkey = (s) => titleKey(String(s || "").replace(/\(.*?\)/g, " "));
+  function bandOf(g, isStaff) {
+    if (g.kind === "game_match") {
+      const rs = g.players.filter((p) => p.rating != null && !isStaff(p)).map((p) => Number(p.rating));
+      if (rs.length) return { lo: Math.max(...rs) - 0.5, hi: Math.min(...rs) + 0.5, hard: true };
+      const m = /^([\d.]+)-([\d.]+)$/.exec(g.range || "");
+      return m ? { lo: +m[1], hi: +m[2], hard: true } : null;
+    }
+    const t = String(g.title || "").toLowerCase();
+    if (/beginner/.test(t) && /intermediate/.test(t)) return { lo: 1, hi: 3.6 };
+    if (/beginner/.test(t)) return { lo: 1, hi: 3.1 };
+    if (/low intermediate/.test(t)) return { lo: 2.5, hi: 3.6 };
+    if (/intermediate/.test(t)) return { lo: 2.8, hi: 4.3 };
+    if (/advanced|gold|pro\b|4\.5/.test(t)) return { lo: 4, hi: 7 };
+    return null;
+  }
+  function busyAt(up, g) {
+    const s = minsOf(g.start), e = g.end ? minsOf(g.end) : s + 90;
+    return (up || []).some((u) => {
+      if (!u.startsWith(g.date)) return false;
+      const m = / (\d\d:\d\d)-(\d\d:\d\d)$/.exec(u);
+      if (m) return minsOf(m[1]) < e && minsOf(m[2]) > s;
+      return g.kind !== "game_match" && pkey(g.title).includes(pkey(u.slice(17)).slice(0, 18));
+    });
+  }
+  function staffFrom(k) {
+    if (k && Array.isArray(k.ids)) return { ids: k.ids, names: k.names || [] };
+    const ids = [], names = [];
+    for (const [id, v] of Object.entries((k && k.players) || k || {})) {
+      if (!v || !v.staff || v.staff.value !== true) continue;
+      ids.push(Number(id), ...(v.sameAs || []).map(Number));
+      if (v.name) names.push(v.name);
+    }
+    return { ids, names };
+  }
+  window.yamhubStaff = (k) => (window.__yamhubStaff = staffFrom(k));
+  function rankFor(g, players, staff, top) {
+    const isStaff = (p) => staff.ids.has(Number(p.pbpId)) || staff.names.has(pkey(p.name));
+    const inIds = new Set(g.players.map((p) => Number(p.pbpId))), inNames = new Set(g.players.map((p) => pkey(p.name)));
+    const band = bandOf(g, isStaff), dow = new Date(g.date + "T12:00:00Z").getUTCDay(), blk = blockOf(minsOf(g.start));
+    const slot = DOW[dow] + " " + blk, today = vancouverToday(), gk = pkey(g.title);
+    const out = [];
+    for (const p of players) {
+      if (!p.pbpId || !p.phone || p.coach || isStaff(p) || inIds.has(p.pbpId) || inNames.has(pkey(p.name))) continue;
+      if (busyAt(p.upcoming, g)) continue;
+      const r = p.rating != null ? Number(p.rating) : null;
+      let score = 0;
+      const why = [];
+      if (band) {
+        if (r == null) { if (band.hard) continue; }
+        else if (r < band.lo - 1e-6 || r > band.hi + 1e-6) { if (band.hard) continue; score -= 25; }
+        else score += 8 - 8 * Math.abs(r - (band.lo + band.hi) / 2);
+      }
+      const h = p.habit || { slots: {}, kinds: {}, events: {} };
+      const atSlot = h.slots[slot] || 0;
+      const sameBlock = Object.entries(h.slots).filter(([k]) => k.endsWith(" " + blk)).reduce((a, [, c]) => a + c, 0);
+      score += Math.min(atSlot * 9, 45) + Math.min(sameBlock * 2, 16);
+      if (atSlot >= 2) why.push(`Usually plays ${DOWL[dow]} ${BLOCKW[blk]} (${atSlot}x)`);
+      else if (sameBlock >= 3) why.push(`Often plays ${BLOCKW[blk]}`);
+      let eh = 0;
+      if (g.kind === "game_match") {
+        const gm = h.kinds.game_match || 0;
+        score += Math.min(gm * 2, 20);
+        if (gm >= 3) why.push(`${gm} Game Matches`);
+      } else {
+        for (const [t, c] of Object.entries(h.events)) { const tk = pkey(t); if (tk && gk && (gk.includes(tk) || tk.includes(gk))) eh += c; }
+        const ev = h.kinds.event || 0;
+        score += Math.min(eh * 15, 45) + Math.min(ev * 3, 15);
+        if (eh) why.push(eh === 1 ? "Came to this event before" : `Came to this event ${eh}x`);
+        else if (ev >= 2) why.push(`Comes to events (${ev}x)`);
+      }
+      const ago = p.lastVisit ? Math.round((Date.parse(today) - Date.parse(p.lastVisit)) / 864e5) : null;
+      if (ago != null) {
+        score += ago <= 7 ? 15 : ago <= 14 ? 10 : ago <= 30 ? 5 : 0;
+        why.push(ago === 0 ? "Played today" : ago === 1 ? "Played yesterday" : `Last played ${ago} days ago`);
+      }
+      score += Math.min((p.visits || 0) / 3, 10);
+      out.push({ pbpId: p.pbpId, name: p.name, rating: r, phone: p.phone, visits: p.visits || 0, ago, came: eh, why: why.join(" · "), score: Math.round(score) });
+    }
+    return out.sort((a, b) => b.score - a.score).slice(0, top);
+  }
   /* ---------------- Yamhub v2 documents ---------------- */
   // padel/games and padel/roster in the format of docs/app-data.md.
   const SITE = "https://vancouver.padelfvr.ca";
@@ -593,6 +684,13 @@
       }
     }
     const now = Date.now();
+    // With play history read, each game gets its best-ranked players (the app filters out anyone already asked).
+    const rp = snap.roster && snap.roster.players;
+    if (rp && rp.some((p) => p.habit)) {
+      const st = window.__yamhubStaff || { ids: [], names: [] };
+      const staff = { ids: new Set(st.ids.map(Number)), names: new Set(st.names.map(pkey)) };
+      for (const g of games) g.invite = rankFor(g, rp, staff, 14);
+    }
     return {
       "padel/games": { updated: now, source: "cowork", range: snap.range, games },
       "padel/roster": snap.roster ? { updated: now, lookbackDays: snap.roster.lookbackDays, history: snap.roster.history || null, players: snap.roster.players } : null,
